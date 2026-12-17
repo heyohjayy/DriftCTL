@@ -1,0 +1,21 @@
+{
+  "values": {
+    "root_module": {
+      "resources": [
+        {
+          "address": "aws_security_group.monitor",
+          "mode": "managed",
+          "type": "aws_security_group",
+          "name": "monitor",
+          "values": {
+            "name": "monitor",
+            "vpc_id": "vpc-example",
+            "ingress": [],
+            "egress": [],
+            "tags": {"Owner": "platform"}
+          }
+        }
+      ]
+    }
+  }
+}

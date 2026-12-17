@@ -20,6 +20,27 @@ DriftCTL remains read-only throughout every lab: it reads Terraform state and AW
 5. Deliberately introduce controlled differences, record the results, remediate them, and confirm clean baselines.
 6. Remove cost-bearing temporary resources after each applicable lab.
 
+## Offline GitHub Actions test
+
+The [offline monitor](../.github/workflows/drift-monitor.yml) uses [sample inventories](../tests/fixtures/monitor/) for both sides of the comparison.
+It needs no AWS credentials, Terraform installation, or Slack connection.
+
+1. Open a pull request that changes the workflow, monitor script, test inventories, or monitor tests.
+2. Open the **Drift monitor (offline)** run in **Actions**.
+3. Read the run summary after the tests and scans finish.
+4. Select **Download verified reports and audit logs** and extract the ZIP file.
+5. In each folder, compare the scan ID in `report.md` with the first entry in `events.jsonl`.
+
+| Folder | Simulated change | Exit code | Slack preview |
+| --- | --- | --- | --- |
+| `clean` | None | 0 | None |
+| `ordinary` | The Owner tag changed | 2 | None |
+| `critical` | The security group allows SSH from any IPv4 address | 2 | One preview |
+
+The workflow checks each audit chain and compares the downloaded files with the originals.
+GitHub keeps the files for seven days. The preview stays in the run summary and logs.
+After the workflow reaches the default branch, use **Actions** > **Drift monitor (offline)** > **Run workflow** to repeat the test.
+
 ## Before You Start
 
 Install these tools before beginning:
