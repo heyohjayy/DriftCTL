@@ -2,6 +2,11 @@ name: Drift monitor (offline)
 
 on:
   workflow_dispatch:
+    inputs:
+      notify_clean:
+        description: Preview a confirmation for clean scans
+        type: boolean
+        default: false
   pull_request:
     paths:
       - ".github/workflows/drift-monitor.yml"
@@ -29,7 +34,9 @@ jobs:
         run: python -m pip install -e ".[dev]"
       - name: Run tests before scanning
         run: python -m pytest
-      - name: Scan test files and preview critical alerts
+      - name: Scan test files and preview notifications
+        env:
+          NOTIFY_CLEAN: ${{ inputs.notify_clean && 'true' || 'false' }}
         run: python scripts/offline_monitor.py "$RUNNER_TEMP/evidence"
       - name: Upload reports and audit logs
         id: evidence
@@ -49,4 +56,5 @@ jobs:
           ARTIFACT_URL: ${{ steps.evidence.outputs.artifact-url }}
         run: |
           diff -r "$RUNNER_TEMP/evidence" "$RUNNER_TEMP/downloaded"
-          echo "[Download verified reports and audit logs]($ARTIFACT_URL)" >> "$GITHUB_STEP_SUMMARY"
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          echo "[Download verified reports and audit logs]($ARTIFACT_URL) | [View workflow run]($run_url)" >> "$GITHUB_STEP_SUMMARY"

@@ -134,6 +134,18 @@ Manual and automated runners invoke the same `driftctl scan` coordinator. The co
 
 This contract allows Jenkins or GitHub Actions to archive the report and audit log, apply notification policy, and distinguish an operational finding from a failed scan. Automation does not change the scanner's read-only behavior or perform remediation.
 
+### Offline notification previews
+
+The [offline monitor](../scripts/offline_monitor.py) runs one scan per sample inventory.
+It validates the audit chain, scan ID, event counts, report, and exit code before it builds a preview.
+It compares the results with the expected severity levels for that sample.
+If a scan or evidence check fails, the monitor writes a failure preview and fails the job.
+
+The monitor reads each finding from the audit log and keeps its original report ID.
+It sorts findings by severity and uses the highest severity in the heading.
+Clean scans produce no preview unless the operator selects the manual confirmation option.
+The [workflow](GITHUB_ACTIONS.md) stores the evidence in GitHub and tests the download. It makes no calls to AWS or Slack.
+
 ## Extending AWS Coverage
 
 Adding support for a resource type requires the following work as one unit:

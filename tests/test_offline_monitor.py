@@ -1,4 +1,5 @@
 import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -20,29 +21,63 @@ def scan(directory: Path, live: Path) -> int:
     return result.exit_code
 
 
-@pytest.mark.parametrize(("scenario", "code", "expected", "alert"), [
-    ("clean", 0, [], False),
-    ("ordinary", 2, [Severity.MINOR], False),
-    ("critical", 2, [Severity.CRITICAL], True),
+@pytest.mark.parametrize(("scenario", "code", "urgency"), [
+    ("clean", 0, None),
+    ("ordinary", 2, "🔵 Informational"),
+    ("moderate", 2, "🟡 Review required"),
+    ("severe", 2, "🟠 Urgent review"),
+    ("critical", 2, "🚨🚨 🔴 IMMEDIATE ATTENTION REQUIRED"),
+    ("mixed", 2, "🚨🚨 🔴 IMMEDIATE ATTENTION REQUIRED"),
 ])
-def test_offline_reports(tmp_path, scenario, code, expected, alert):
+def test_offline_reports(tmp_path, scenario, code, urgency):
     source = tmp_path / "evidence"
     assert scan(source, monitor.FIXTURES / f"{scenario}.json") == code
     archive = shutil.make_archive(str(tmp_path / "artifact"), "zip", source)
     downloaded = tmp_path / "downloaded"
     shutil.unpack_archive(archive, downloaded)
-    severities = monitor.read_evidence(downloaded, code)
-    assert severities == expected
-    assert bool(monitor.alert_preview(severities)) == alert
+    live_count, expected = monitor.EXPECTED[scenario]
+    findings = monitor.read_evidence(downloaded, code, live_count)
+    assert sorted(f["severity"] for f in findings) == sorted(expected)
+    preview = monitor.alert_preview(findings)
     report = (downloaded / "report.md").read_text(encoding="utf-8")
-    assert (f"### {expected[0].title()}" if expected else "No drift detected.") in report
+    if not urgency:
+        assert preview is None
+        assert "No drift detected." in report
+        assert "No drift detected." in monitor.alert_preview(findings, notify_clean=True)
+        return
+    assert urgency in preview
+    assert preview.count("DRIFT DETECTED") == 1
+    assert preview.count("Recommended action:") == len(expected)
+    for index, finding in enumerate(findings, 1):
+        assert f"### {finding['severity'].title()}" in report
+        assert f"DRIFT-{index:04d}: {finding['identity']['name']}" in report
+        assert f"DRIFT-{index:04d} | {finding['severity'].upper()}" in preview
+        assert finding["remediation"]["summary"] in preview
+    if Severity.CRITICAL in expected:
+        assert preview.startswith("DriftCTL | CRITICAL DRIFT DETECTED")
+        assert "SSH from any IPv4 address" in preview
+        assert "22/TCP from 0.0.0.0/0" in preview
+    if Severity.MINOR in expected:
+        assert "Expected: Owner=platform" in preview
+        assert "Current: Owner=operations" in preview
+    if scenario == "mixed":
+        assert preview.index("public-ssh") < preview.index("extra-group") < preview.index("monitor")
 
 
-def test_alert_only_for_critical_findings():
-    lower = [Severity.MINOR, Severity.MODERATE, Severity.SEVERE]
-    assert monitor.alert_preview(lower) is None
-    preview = monitor.alert_preview([*lower, Severity.CRITICAL, Severity.CRITICAL])
-    assert "Critical findings: 2" in preview
+def test_every_severity_has_a_standalone_scan():
+    assert {levels[0] for _, levels in monitor.EXPECTED.values() if len(levels) == 1} == set(Severity)
+
+
+def test_failure_preview_keeps_the_job_failed(tmp_path, monkeypatch):
+    summary = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    monkeypatch.setattr(subprocess, "run", lambda args, check: subprocess.CompletedProcess(args, 1))
+    with pytest.raises(RuntimeError, match="exit code 1"):
+        monitor.run(tmp_path / "evidence", notify_clean=True)
+    message = summary.read_text(encoding="utf-8")
+    assert "⚠️ DriftCTL | SCAN FAILED. Investigation required." in message
+    assert "DRIFT DETECTED" not in message
+    assert "No drift detected" not in message
 
 
 def test_invalid_inventory_fails_scan(tmp_path):

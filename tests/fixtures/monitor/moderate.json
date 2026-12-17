@@ -1,0 +1,17 @@
+{
+  "SecurityGroups": [
+    {
+      "GroupName": "monitor",
+      "VpcId": "vpc-example",
+      "IpPermissions": [
+        {
+          "IpProtocol": "tcp",
+          "FromPort": 443,
+          "ToPort": 443,
+          "IpRanges": [{"CidrIp": "10.0.0.0/8"}]
+        }
+      ],
+      "Tags": [{"Key": "Owner", "Value": "platform"}]
+    }
+  ]
+}
