@@ -603,7 +603,9 @@ To return code `2` only for severe or critical findings, run:
 driftctl scan --fail-on severe
 ```
 
-This does not change the report, audit evidence, or read-only behavior. It is useful for a later Jenkins or GitHub Actions integration.
+This option changes only the exit code. The report and audit log still include every finding.
+The [offline GitHub Actions workflow](GITHUB_ACTIONS.md) omits `--fail-on` so that even minor drift returns code `2`.
+It previews one notification per scan with drift. Clean scans save both files and stay silent by default.
 
 ## 9. Troubleshooting
 

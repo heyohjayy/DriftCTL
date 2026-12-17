@@ -20,6 +20,13 @@ DriftCTL remains read-only throughout every lab: it reads Terraform state and AW
 5. Deliberately introduce controlled differences, record the results, remediate them, and confirm clean baselines.
 6. Remove cost-bearing temporary resources after each applicable lab.
 
+## Offline GitHub Actions test
+
+Use the [GitHub Actions guide](GITHUB_ACTIONS.md) to review the six offline scans and download their evidence.
+The tests cover clean, minor, moderate, severe, critical, and mixed results.
+They also simulate scan failures and reject incomplete or inconsistent evidence.
+You can stop after this test. The live lab below requires separate AWS access.
+
 ## Before You Start
 
 Install these tools before beginning:

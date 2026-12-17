@@ -1,0 +1,10 @@
+{
+  "SecurityGroups": [
+    {
+      "GroupName": "monitor",
+      "VpcId": "vpc-example",
+      "IpPermissions": [],
+      "Tags": [{"Key": "Owner", "Value": "operations"}]
+    }
+  ]
+}
