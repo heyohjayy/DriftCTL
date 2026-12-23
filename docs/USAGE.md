@@ -1,9 +1,16 @@
 # DriftCTL Usage Guide
 
-This guide is for a first-time user who wants to run DriftCTL against their own Terraform-managed AWS environment. It starts with installing the required tools, connects a local terminal to AWS through a read-only identity, and ends with a repeatable scan.
+Install [`drift-control`](https://pypi.org/project/drift-control/) on your computer with `pipx`. This gives you the `driftctl` command. You can use all three scan options without cloning the DriftCTL repository.
+
+| Goal | Follow these steps |
+| --- | --- |
+| Try the CLI with sample files | Install Python and pipx in section 3. Complete section 4 and skip to section 6, option A. |
+| Try a small live AWS example | Follow sections 3 to 5, then section 6, option B. |
+| Scan your existing AWS environment | Follow sections 3 to 5, then section 6, option C. |
+| Run sample scans on GitHub | Use the [GitHub Actions guide](GITHUB_ACTIONS.md). You need no local installation. |
 
 > [!TIP]
-> Using Ubuntu or another Debian-based Linux machine and want one direct, recordable path with the disposable example? Start with the [Linux quick walkthrough](LINUX_USAGE.md). This guide remains the cross-platform reference for all supported first-scan paths.
+> Using Ubuntu or another Debian-based Linux machine and want a step-by-step guide with the disposable example? Start with the [Linux quick walkthrough](LINUX_USAGE.md). This guide remains the cross-platform reference for all supported first-scan paths.
 
 DriftCTL compares **applied Terraform state** with the corresponding live AWS configuration. It writes a Markdown report and a tamper-evident JSONL audit log. It never runs `terraform apply`, modifies Terraform state, or calls AWS mutation APIs.
 
@@ -30,7 +37,7 @@ DriftCTL compares **applied Terraform state** with the corresponding live AWS co
 | Requirement | Why it is needed | Offline demo | Your live scan |
 | --- | --- | --- | --- |
 | `pipx` | Installs the DriftCTL command in an isolated environment. | Yes | Yes |
-| Git | Required only for source installation or repository examples. | Optional | Optional |
+| Git | Required only to clone the source for development. | Optional | Optional |
 | Python 3.11 or later | Runs DriftCTL. | Yes | Yes |
 | Terraform CLI | Reads applied state with `terraform show -json`. | No | Yes |
 | AWS CLI | Configures and verifies the AWS scanning identity. | No | Yes |
@@ -59,12 +66,12 @@ Your Terraform files and state come from **your own Terraform project**, not fro
 
 ## 3. Install Required Tools
 
-Install Python 3.11 or later, `pipx`, Terraform, and AWS CLI before installing DriftCTL. Git is optional unless you want a source checkout or repository examples. Use an administrator-approved install method on managed devices.
+For an offline scan, install Python 3.11 or later and `pipx`. For a live scan, also install Terraform and the AWS CLI. Skip tools that already work. Use an administrator-approved install method on managed devices.
 
 <details>
 <summary><strong>Windows</strong></summary>
 
-Open **PowerShell** or the integrated PowerShell terminal in VS Code. The following commands use Windows Package Manager (`winget`); run them one at a time. Restart the terminal after installation so its `PATH` updates.
+Open **PowerShell** or the integrated PowerShell terminal in VS Code. Run each command separately with Windows Package Manager (`winget`) available. For the offline demo, skip the last two commands. After installing Python, reopen PowerShell before using `py`. Reopen it again after `ensurepath` so it can find `pipx`.
 
 ```powershell
 winget install --id Python.Python.3.11 -e --source winget
@@ -91,7 +98,7 @@ winget install --id Amazon.AWSCLI -e --source winget
 <details>
 <summary><strong>macOS</strong></summary>
 
-Open Terminal or the integrated terminal in VS Code. With [Homebrew](https://brew.sh/) installed, run these commands one at a time:
+Open Terminal or the integrated terminal in VS Code. With [Homebrew](https://brew.sh/) installed, run these commands one at a time. For the offline demo, run only the first two.
 
 ```bash
 brew install python
@@ -114,7 +121,7 @@ brew install awscli
 <details>
 <summary><strong>Linux (Ubuntu or Debian)</strong></summary>
 
-Open a terminal or the integrated terminal in VS Code. These commands install Python tooling and the AWS CLI. Follow HashiCorp's [official Terraform install instructions](https://developer.hashicorp.com/terraform/install) if your distribution differs from Ubuntu or Debian.
+Open a terminal or the integrated terminal in VS Code. For the offline demo, run only the first two blocks. Follow HashiCorp's [official Terraform install instructions](https://developer.hashicorp.com/terraform/install) if your distribution differs from Ubuntu or Debian.
 
 ```bash
 sudo apt update
@@ -129,7 +136,7 @@ curl -fsSL https://apt.releases.hashicorp.com/gpg | sudo gpg --dearmor -o /usr/s
 ```
 
 ```bash
-echo "deb [signed-by=/usr/share/keyrings/hashicorp-archive-keyring.gpg] https://apt.releases.hashicorp.com $(. /etc/os-release && echo \"$VERSION_CODENAME\") main" | sudo tee /etc/apt/sources.list.d/hashicorp.list
+echo "deb [signed-by=/usr/share/keyrings/hashicorp-archive-keyring.gpg] https://apt.releases.hashicorp.com $(. /etc/os-release && echo "$VERSION_CODENAME") main" | sudo tee /etc/apt/sources.list.d/hashicorp.list
 ```
 
 ```bash
@@ -144,7 +151,7 @@ curl -fsSL https://awscli.amazonaws.com/v2/install.sh | sudo bash -s -- --system
 
 ### Verify the tools
 
-Run each command separately in your chosen terminal.
+Run the Python command for your system. Make sure that `pipx --version` works. For the offline demo, skip all Terraform and AWS installation and version commands.
 
 **Windows PowerShell**
 
@@ -171,7 +178,16 @@ aws --version
 
 ## 4. Install DriftCTL
 
-After installing `pipx`, run the command below in Bash or Zsh to add the `pipx` application directory to both future terminals and the terminal you are using now, then install DriftCTL without cloning this repository:
+Choose your terminal. Both methods install the published package from PyPI. If you already installed it, use `pipx list` to see the version. Use `pipx upgrade drift-control` to update it.
+
+**Windows PowerShell**
+
+```powershell
+pipx install drift-control
+driftctl --help
+```
+
+**macOS or Linux (Bash/Zsh)**
 
 ```bash
 pipx ensurepath && \
@@ -180,11 +196,11 @@ pipx install drift-control && \
 driftctl --help
 ```
 
-`pipx` keeps DriftCTL and its Python dependencies isolated from your Terraform project. Do not run `driftctl scan` yet; first prepare read-only AWS access and a Terraform project in the next sections.
+`pipx` keeps DriftCTL and its Python dependencies isolated from your Terraform project. Look for `init` and `scan` in the help output. For the offline demo, skip to [section 6, option A](#6-choose-your-first-scan).
 
 ### Install from source (optional)
 
-Use this only when contributing, developing DriftCTL, or running repository examples directly. Clone the source, create a Python 3.11+ virtual environment, activate it, then run `python -m pip install -e ".[dev]"`. Contributors should follow [CONTRIBUTING.md](../CONTRIBUTING.md).
+Use this only to work on the DriftCTL source code. Clone the source, create a Python 3.11+ virtual environment, activate it, then run `python -m pip install -e ".[dev]"`. Contributors should follow [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 ## 5. Prepare AWS Read-Only Access
 
@@ -196,7 +212,7 @@ Complete this section before either live-scan option in the next section. DriftC
 4. Configure AWS CLI access using your organization's approved method: IAM Identity Center/SSO, an assumed role, environment credentials, or a shared profile.
 
 > [!WARNING]
-> Do not use administrator credentials for scanning. Do not add `Create`, `Update`, `Delete`, `Put`, `Attach`, `Detach`, `PassRole`, or Terraform permissions to the DriftCTL scanning identity.
+> Do not use administrator credentials for scanning. Keep AWS write permissions separate. For remote state, use approved read access to the correct backend and workspace.
 
 ### Choose an AWS CLI credential method
 
@@ -232,9 +248,11 @@ aws sso login --profile driftctl-readonly
 <details>
 <summary><strong>Option B: Dedicated shared AWS CLI profile - common for personal or learning accounts</strong></summary>
 
-Use this only when your account uses programmatic IAM-user credentials and your organization permits access keys. Run:
+Use this only when your account uses programmatic IAM-user credentials and your organization permits access keys.
 
-Before running it, obtain the credentials from **AWS Console** > **IAM** > **Users** > select the dedicated read-only user > **Security credentials** > **Access keys** > **Create access key**. Select **Command Line Interface (CLI)**, then copy the access key ID and secret access key when AWS displays them. AWS shows the secret access key only once.
+Pause screen sharing and recording before you create or enter access keys. The AWS CLI masks saved keys in the prompt. Your terminal can display a new key as you type or paste it.
+
+If you need new credentials, obtain them from **AWS Console** > **IAM** > **Users** > select the dedicated read-only user > **Security credentials** > **Access keys** > **Create access key**. Select **Command Line Interface (CLI)**, then copy the access key ID and secret access key when AWS displays them. AWS shows the secret access key only once.
 
 ```bash
 aws configure --profile driftctl-readonly
@@ -245,7 +263,7 @@ Complete the prompts as follows:
 | AWS CLI prompt | What to enter |
 | --- | --- |
 | `AWS Access Key ID [None]:` | The access key ID you just created for the dedicated read-only IAM user. |
-| `AWS Secret Access Key [None]:` | The matching secret access key. The terminal does not echo it while you type. |
+| `AWS Secret Access Key [None]:` | The secret access key that belongs to this access key ID. |
 | `Default region name [None]:` | The AWS Region containing the Terraform-managed infrastructure you will scan. |
 | `Default output format [None]:` | `json`, or press Enter for the AWS CLI default. |
 
@@ -279,15 +297,34 @@ Choose one path below. Each one is independent; expand only the path you need.
 <details>
 <summary><strong>Option A: Try DriftCTL without AWS</strong></summary>
 
-This credential-free demonstration uses repository fixtures. It is useful for learning terminal output, reports, audit evidence, severity, and remediation guidance.
+Download two sample files into a new folder. These files come from release `v1.0.1`. You need no Terraform project, AWS account or DriftCTL checkout.
 
-From the DriftCTL repository root, run:
+**Windows PowerShell**
 
 ```powershell
-driftctl scan --expected examples\expected.json --live examples\live.json --report reports\offline-drift-report.md --audit audit\offline-events.jsonl
+New-Item -ItemType Directory -Path "$HOME/driftctl-offline" -ErrorAction Stop
+Set-Location "$HOME/driftctl-offline"
+Invoke-WebRequest -Uri "https://raw.githubusercontent.com/heyohjayy/DriftCTL/v1.0.1/examples/expected.json" -OutFile expected.json
+Invoke-WebRequest -Uri "https://raw.githubusercontent.com/heyohjayy/DriftCTL/v1.0.1/examples/live.json" -OutFile live.json
 ```
 
-The included fixtures deliberately produce seven findings. The command writes a report and audit log, then returns exit code `2` because drift was found. That is the expected demonstration result, not an installation failure.
+**macOS or Linux (Bash/Zsh)**
+
+```bash
+mkdir ~/driftctl-offline && cd ~/driftctl-offline && \
+curl -fsSLo expected.json https://raw.githubusercontent.com/heyohjayy/DriftCTL/v1.0.1/examples/expected.json && \
+curl -fsSLo live.json https://raw.githubusercontent.com/heyohjayy/DriftCTL/v1.0.1/examples/live.json
+```
+
+**All three systems**
+
+If a download failed, stop and fix it before continuing. In the folder that contains both files, run the following command.
+
+```shell
+driftctl scan --expected expected.json --live live.json --report report.md --audit events.jsonl
+```
+
+Expect seven findings and exit code `2`. Open `report.md` and `events.jsonl` in the same folder. See [section 7](#7-read-the-results) for the meaning of each finding.
 
 </details>
 
@@ -301,7 +338,7 @@ Use this only if you do not have Terraform infrastructure available, or cannot s
 
 The Terraform sample creates an isolated VPC and a closed, unattached security group. It creates no compute, NAT gateway, load balancer, public IP address, or other hourly-billed resource. It is still an AWS change, so use a non-production account and destroy it when finished.
 
-You need two **different credential pairs** for this option:
+You need two different AWS identities in the same account for this option:
 
 | Local AWS CLI profile | Identity and purpose |
 | --- | --- |
@@ -313,7 +350,7 @@ You need two **different credential pairs** for this option:
 
 For a complete Ubuntu/Debian example that creates, configures, and verifies both local profiles before this step, see the [Linux quick walkthrough](LINUX_USAGE.md#4-configure-aws-cli-profiles).
 
-Create a folder for the sample outside any source checkout, then download the versioned Terraform file. No repository clone is required.
+Use a new, empty folder outside your own Terraform projects. If the example folder already contains files, stop and choose another folder. Replace `eu-west-1` with your chosen region throughout this example before creating resources. Download the versioned Terraform file. No repository clone is required.
 
 **Windows PowerShell**
 
@@ -343,7 +380,7 @@ curl -fsSLo ~/driftctl-live-example/main.tf https://raw.githubusercontent.com/he
 cd ~/driftctl-live-example
 ```
 
-Set your approved administrative Terraform profile, then create the sample.
+Replace `your-terraform-admin-profile` with your approved provisioning profile before running these commands.
 
 **Windows PowerShell**
 
@@ -365,10 +402,6 @@ Before continuing, confirm that the selected profile resolves to the approved ad
 aws sts get-caller-identity --profile "your-terraform-admin-profile"
 ```
 
-```bash
-aws sts get-caller-identity --profile "your-terraform-admin-profile"
-```
-
 > [!IMPORTANT]
 > Replace `your-terraform-admin-profile` in these commands with your real administrative profile name. The returned ARN must identify the administrative IAM user or role. If it identifies your read-only scanning user, stop and configure this profile again with the administrative identity's credentials before running Terraform.
 
@@ -377,12 +410,14 @@ terraform init
 ```
 
 ```powershell
-terraform plan -var="aws_region=us-east-1" -out=driftctl-live-example.tfplan
+terraform plan -var='aws_region=eu-west-1' -out='driftctl-live-example.tfplan'
 ```
 
 ```powershell
 terraform show -no-color driftctl-live-example.tfplan
 ```
+
+Proceed only if the plan adds one VPC and one security group with no other changes.
 
 ```powershell
 terraform apply driftctl-live-example.tfplan
@@ -391,15 +426,15 @@ terraform apply driftctl-live-example.tfplan
 > [!NOTE]
 > If Terraform reports `Saved plan is stale`, do not reuse that plan file. Generate a new plan with the same `terraform plan` command, review it with `terraform show`, then apply only the newly generated plan. A previous failed operation can update local Terraform state metadata even when it created no AWS resources.
 
-> **Important:** `us-east-1` is a **placeholder**. Replace it with the AWS Region where you want to create the disposable example, and use the same Region in its scan configuration below.
+> **Important:** `eu-west-1` is a **placeholder**. Replace it with the AWS Region where you want to create the disposable example, and use the same Region in its scan configuration below.
 
 Create the non-secret scan configuration in the example directory. This writes `driftctl.toml` without opening an editor:
 
 ```bash
-driftctl init --profile driftctl-readonly --region us-east-1 --tag Project=DriftCTLExample
+driftctl init --profile driftctl-readonly --region eu-west-1 --tag Project=DriftCTLExample
 ```
 
-> **Important:** `driftctl-readonly` and `us-east-1` are **placeholders**. Replace them with your own read-only profile name and the Region you chose for the disposable example. Keep `Project=DriftCTLExample` unchanged for this sample.
+> **Important:** `driftctl-readonly` and `eu-west-1` are **placeholders**. Replace them with your own read-only profile name and the Region you chose for the disposable example. Keep `Project=DriftCTLExample` unchanged for this sample.
 
 Clear the administrative profile variable before scanning so DriftCTL uses the read-only profile configured in `driftctl.toml`.
 
@@ -415,27 +450,49 @@ Remove-Item Env:AWS_PROFILE
 unset AWS_PROFILE
 ```
 
-Remain in the example directory and run the branded command:
+Run the scan in the example directory.
 
 ```powershell
 driftctl scan
 ```
 
-The first scan should be clean. When you are finished, destroy only this disposable example through a reviewed destroy plan:
+Expect zero findings. When you finish, return to the disposable example directory. Restore the same provisioning profile you used to create the sample. Replace `your-terraform-admin-profile` before running the command.
+
+**Windows PowerShell**
 
 ```powershell
-terraform plan -destroy -var="aws_region=us-east-1" -out=driftctl-live-example-destroy.tfplan
+$env:AWS_PROFILE = "your-terraform-admin-profile"
 ```
 
-```powershell
+**macOS or Linux (Bash/Zsh)**
+
+```bash
+export AWS_PROFILE="your-terraform-admin-profile"
+```
+
+**All three systems**
+
+```shell
+aws sts get-caller-identity
+```
+
+If the account or identity differs from the one you used to create the sample, stop. Review the removal plan before applying it.
+
+```shell
+terraform plan -destroy -var="aws_region=eu-west-1" -out="driftctl-live-example-destroy.tfplan"
+```
+
+```shell
 terraform show -no-color driftctl-live-example-destroy.tfplan
 ```
+
+Proceed only if the plan removes the sample VPC and security group and changes nothing else.
 
 ```powershell
 terraform apply driftctl-live-example-destroy.tfplan
 ```
 
-> **Important:** `us-east-1` is a **placeholder**. Replace it with the same Region used when you created the disposable example.
+Run `terraform state list` in the sample directory. Expect no resources. Clear the administrative profile with `Remove-Item Env:AWS_PROFILE` in PowerShell or `unset AWS_PROFILE` in Bash or Zsh.
 
 </details>
 
@@ -446,29 +503,31 @@ This is the normal DriftCTL product workflow. Use the Terraform directory that o
 
 ### Confirm Terraform can read the applied state
 
-Open a terminal where `driftctl --help` works, then move to your Terraform project directory.
+Use the terminal where `driftctl --help` works. Replace the example path with your initialized Terraform project. Select the correct workspace. If the resource list is empty or unfamiliar, stop before scanning.
 
 **Windows PowerShell**
 
 ```powershell
-cd "C:\path\to\your\terraform-project"
+cd "C:\work\platform-infra"
 ```
 
 ```powershell
+terraform state list
 terraform show -json | Out-Null
 ```
 
 **macOS or Linux (Bash/Zsh)**
 
 ```bash
-cd "/path/to/your/terraform-project"
+cd "$HOME/work/platform-infra"
 ```
 
 ```bash
+terraform state list
 terraform show -json > /dev/null
 ```
 
-> **Important:** `C:\path\to\your\terraform-project` and `/path/to/your/terraform-project` are **placeholders**. Replace them with the local folder that owns the applied Terraform state for the AWS environment you intend to inspect.
+> **Important:** `C:\work\platform-infra` and `$HOME/work/platform-infra` are **placeholders**. Replace them with the local folder that owns the applied Terraform state for the AWS environment you intend to inspect.
 
 If Terraform cannot read the state, fix that before continuing. For a remote backend, use the same approved backend authentication you normally use with Terraform.
 
@@ -486,11 +545,11 @@ Enter the following when prompted:
 | --- | --- |
 | `AWS CLI profile` | Your dedicated read-only profile. `driftctl-readonly` is an example name. |
 | `AWS Region` | The Region containing the resources you intend to inspect, such as `eu-west-1`. |
-| `Optional tag scope` | An exact scope such as `Environment=dev`, or press Enter to scan all supported resources in the Region. |
+| `Optional tag scope` | Enter a tag such as `Environment=dev`. Leave this blank to include all supported resources in scope, including global services. |
 
 The command creates a non-secret `driftctl.toml` with `terraform_dir = "."`, report path `driftctl-output/live-report.md`, and audit path `driftctl-output/events.jsonl`.
 
-> **Important:** If you use `tags`, both the Terraform-managed resource and the live AWS resource must have every listed tag. A tag filter is a safety boundary: resources outside it will not be evaluated as drift.
+> **Important:** DriftCTL filters both inventories separately. If only one side matches the tag, the resource can appear missing or unmanaged. Choose a stable tag and review the resource counts.
 
 <details>
 <summary><strong>Optional: keep local scan evidence out of Git</strong></summary>
@@ -522,16 +581,16 @@ Use this only when you do not want a `driftctl.toml` file.
 **Windows PowerShell**
 
 ```powershell
-driftctl scan --terraform-dir "C:\path\to\your\terraform-project" --profile driftctl-readonly --region us-east-1 --tag Environment=dev --report "C:\path\to\your\terraform-project\driftctl-output\live-report.md" --audit "C:\path\to\your\terraform-project\driftctl-output\events.jsonl"
+driftctl scan --terraform-dir "C:\work\platform-infra" --profile driftctl-readonly --region eu-west-1 --tag Environment=dev --report "C:\work\platform-infra\driftctl-output\live-report.md" --audit "C:\work\platform-infra\driftctl-output\events.jsonl"
 ```
 
 **macOS or Linux (Bash/Zsh)**
 
 ```bash
-driftctl scan --terraform-dir "/path/to/your/terraform-project" --profile driftctl-readonly --region us-east-1 --tag Environment=dev --report "/path/to/your/terraform-project/driftctl-output/live-report.md" --audit "/path/to/your/terraform-project/driftctl-output/events.jsonl"
+driftctl scan --terraform-dir "$HOME/work/platform-infra" --profile driftctl-readonly --region eu-west-1 --tag Environment=dev --report "$HOME/work/platform-infra/driftctl-output/live-report.md" --audit "$HOME/work/platform-infra/driftctl-output/events.jsonl"
 ```
 
-> **Important:** Every path, `driftctl-readonly`, `us-east-1`, and `Environment=dev` in these two commands is a **placeholder**. Replace each with the directory, read-only AWS profile, AWS Region, and optional tag scope for your own environment.
+> **Important:** Every path, `driftctl-readonly`, `eu-west-1`, and `Environment=dev` in these two commands is a **placeholder**. Replace each with the directory, read-only AWS profile, AWS Region, and optional tag scope for your own environment.
 
 </details>
 
@@ -543,8 +602,8 @@ driftctl scan --terraform-dir "/path/to/your/terraform-project" --profile driftc
 | Exit code | Meaning | What to do |
 | --- | --- | --- |
 | `0` | No findings, or no findings at or above an explicit `--fail-on` threshold. | Review the report and retain evidence according to your process. |
-| `1` | The scan could not complete. This includes invalid options, unreadable state, unavailable AWS credentials, and audit-chain integrity failures. | Fix the stated problem. Do not replace or edit an existing audit file to bypass an integrity failure. |
-| `2` | Drift was found. The report and audit events were still written successfully. | Review the finding; decide whether Terraform or AWS represents the intended state; use your approved change process. |
+| `1` | The scan could not complete. Examples include unreadable state, unavailable AWS credentials and audit failures. | Fix the stated problem. Do not replace or edit an existing audit file to bypass an integrity failure. |
+| `2` | A completed scan found drift. Invalid arguments can also return `2` before a scan starts. | If the terminal shows a usage error, fix the command. Otherwise, review the new report and audit log. |
 
 > [!NOTE]
 > Exit codes are for the shell, CI, and scheduled jobs. DriftCTL does not print them during an ordinary interactive scan because the terminal findings are the useful human-facing result. To inspect the code immediately after a command, use `$LASTEXITCODE` in PowerShell or `echo $?` in Bash/Zsh.

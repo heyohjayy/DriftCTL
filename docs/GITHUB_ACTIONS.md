@@ -1,10 +1,24 @@
 # Run DriftCTL with GitHub Actions
 
-Add [one workflow file](../examples/drift-monitor.yml) to your repository. Run a scan, download the report and audit log, and send an optional Slack notification. You can do everything in your browser.
+Run DriftCTL on GitHub to see how it reports drift and sends Slack alerts. Start a scan from your browser. GitHub runs the scan on a temporary machine and saves the report and audit log in your repository.
+
+## What goes in your repository?
+
+You add one file to **your own GitHub repository**. The [DriftCTL example workflow](../examples/drift-monitor.yml) contains the instructions that GitHub Actions follows. You can use an existing repository or [create a repository](https://github.com/new) with a README.
+
+Saving the file makes the workflow available in the Actions tab. When you start a run, GitHub creates a temporary machine. The `actions/checkout` step copies DriftCTL, its scripts, tests and sample files to that machine. The workflow installs DriftCTL, runs the tests and then scans the sample you chose.
+
+Only the workflow file goes into your repository. You can download the report and audit log from the run summary.
+
+## What does the scan compare?
+
+DriftCTL compares [expected.json](../tests/fixtures/monitor/expected.json), a sample of applied Terraform state, with a file that represents AWS. For example, [clean.json](../tests/fixtures/monitor/clean.json) matches the expected state. [critical.json](../tests/fixtures/monitor/critical.json) simulates public SSH access. [mixed.json](../tests/fixtures/monitor/mixed.json) contains three differences.
+
+Choose one scenario. You do not need to copy the JSON files or run every scenario. The [screenshots](#6-compare-your-results-with-the-screenshots) show the results of earlier runs.
 
 > [!IMPORTANT]
-> This workflow runs in your repository and compares two [sample inventories](../tests/fixtures/monitor/). It does not read your Terraform state or contact AWS.
-> A clean result applies only to the sample. For a live scan of your infrastructure, follow [Option C in the usage guide](USAGE.md#6-choose-your-first-scan).
+> Both manual and scheduled runs use sample data. They do not read your Terraform files, state or AWS account.
+> To inspect your own AWS resources from your computer, open [section 6 of the usage guide](USAGE.md#6-choose-your-first-scan). Expand **Option C: Scan your own Terraform-managed AWS environment**.
 
 ## What you need
 
@@ -17,27 +31,47 @@ Add [one workflow file](../examples/drift-monitor.yml) to your repository. Run a
 | Permission to manage GitHub environments | Optional. Ask a repository administrator to store the Slack secret in step 3. |
 | A GitHub account with read access | Sign in to download reports from GitHub or a Slack link. |
 
-GitHub runs the tests and installs DriftCTL on its own machine. You need no local installation, AWS credentials or Terraform files for this example.
+You can follow the browser steps without installing anything on your computer. You need no AWS credentials or Terraform files.
 
 ## 1. Add the workflow to your repository
 
-1. Open [drift-monitor.yml for your repository](../examples/drift-monitor.yml).
+1. Open the [standalone workflow file](../examples/drift-monitor.yml) in the DriftCTL repository. Review the instructions before you copy them.
 2. Select the copy icon beside **Raw** to copy the entire file.
-3. Open your repository on GitHub. Select **Code** → **Add file** → **Create new file**.
-4. Enter `.github/workflows/drift-monitor.yml` as the filename. If that file exists, use `.github/workflows/driftctl-sample.yml` instead.
-5. Paste the YAML. Leave the two schedule lines commented out for your first run.
+3. Open **your own repository** on GitHub. Select **Code** → **Add file** → **Create new file**.
+4. In **Name your file**, enter `.github/workflows/drift-monitor.yml`. GitHub uses the slashes to create any missing folders. If that file already exists, use `.github/workflows/driftctl-sample.yml` to keep your existing workflow.
+5. Paste the entire file into the editor. Leave the schedule off and keep both DriftCTL source settings unchanged.
+
+   <details>
+   <summary>Which two lines keep the schedule off?</summary>
+
+   Find these lines just above `permissions:`. The example already includes both `#` symbols.
+
+   ```yaml
+     # schedule:
+     #   - cron: '17 */6 * * *'
+   ```
+
+   A `#` marks a comment, so GitHub ignores the rest of that line. If the symbols are missing, replace those two lines with the block above. Keep the spaces as shown. You can still start a scan manually. [Step 5](#5-run-the-sample-every-six-hours-optional) explains how to turn on the six-hour schedule later.
+
+   </details>
+
+   <details>
+   <summary>Which repository and ref lines do I keep?</summary>
+
+   Search the file for `actions/checkout@v4`. These two lines appear under `with:` in both the `monitor` and `notify` jobs.
+
+   ```yaml
+             repository: heyohjayy/DriftCTL
+             ref: 1b9fad7f22230c56d13d807beb72e3e319dbf977
+   ```
+
+   Keep both copies exactly as shown. The `repository` value tells GitHub where to fetch DriftCTL. Your own repository holds the workflow file.
+
+   The `ref` value is a commit ID, a unique identifier for a saved version of the code. It keeps the scan and Slack notification code on the same version, even when DriftCTL changes. You do not need to open the commit or copy its files.
+
+   </details>
+
 6. Select **Commit changes**. If your team uses pull requests, merge the change into your default branch before continuing.
-
-Keep both `repository: heyohjayy/DriftCTL` lines and their `ref` values. They tell GitHub where to get the [exact DriftCTL code](https://github.com/heyohjayy/DriftCTL/tree/1b9fad7f22230c56d13d807beb72e3e319dbf977) for the scan and Slack delivery. GitHub stores the results in your repository.
-
-<details>
-<summary>Already working in the DriftCTL repository?</summary>
-
-Use the existing [Drift monitor (offline) workflow](../.github/workflows/drift-monitor.yml). It uses files from the DriftCTL checkout. Skip step 1 and select **Drift monitor (offline)** in step 2.
-
-For a pull request that changes the monitor, its tests or sample files, open **Checks** → **monitor**. The summary shows six sample scans. Pull requests never send Slack messages. The schedule in step 5 applies only to the separate example file.
-
-</details>
 
 ## 2. Run your first scan
 
@@ -54,19 +88,27 @@ To see a finding without Slack, repeat the run with `mixed`. GitHub displays the
 <details>
 <summary>Run the mixed sample from a terminal with GitHub CLI</summary>
 
-Open a terminal in your local copy of the repository. Sign in with [GitHub CLI](https://cli.github.com/manual/gh_auth_login) if needed. If you used a different filename, replace `drift-monitor.yml` below.
+If you use the browser steps above, skip this section. To use the terminal, install GitHub CLI if needed. Open a terminal in your local copy of the repository where you added the workflow.
+
+If you have not signed in to GitHub CLI, run this command and follow the prompts.
+
+```shell
+gh auth login
+```
+
+Run the next command to start the mixed sample. If you chose `driftctl-sample.yml` in step 1, replace `drift-monitor.yml` with that filename.
 
 ```shell
 gh workflow run drift-monitor.yml -f scenario=mixed -f send_slack=false -f notify_clean=false
 ```
 
-Open **Actions** in your repository to see the result. This command uses the default branch and sends no Slack message.
+The scan runs on your default branch and sends no Slack message. Open **Actions** in your repository to see the result.
 
 </details>
 
 ## 3. Connect Slack (optional)
 
-If you only want reports in GitHub, skip to [step 5](#5-run-the-sample-every-six-hours-optional). For Slack, complete these three steps once.
+If you only want a manual report, you can stop here. For scheduled reports without Slack, skip to [step 5](#5-run-the-sample-every-six-hours-optional). For Slack, complete these three steps once.
 
 <details>
 <summary>3a. Create a private Slack channel</summary>
@@ -130,7 +172,7 @@ For a green confirmation, choose `clean` and select both boxes. For drift alerts
 > It cannot tell you whether your AWS environment changed.
 
 1. Open the workflow file you added in step 1. Select the pencil icon to edit it.
-2. Find the two commented lines below the manual inputs. Replace those lines with the following block.
+2. Find `# schedule:` and the `#   - cron:` line just above `permissions:`. Replace both lines with the block below.
 3. Keep `schedule` aligned with `workflow_dispatch` under the existing `on:` key.
 
 ```yaml
@@ -163,7 +205,7 @@ To silence scheduled messages, set the variable to `false`. To stop scheduled ru
 
 ## 6. Compare your results with the screenshots
 
-These screenshots show sample runs in the DriftCTL Slack channel. Use the same scenarios in your repository to compare results.
+These screenshots show sample runs in the DriftCTL Slack channel. Expand any example to see what the message contains. You can skip the extra runs.
 
 | Scenario | What changed | Result |
 | --- | --- | --- |
@@ -254,3 +296,11 @@ A clean scan returns exit code `0`. Drift returns `2`. The workflow accepts drif
 | GitHub skipped `notify` | For manual runs, use the default branch and select the delivery box. For `clean`, select both boxes. For scheduled runs, see step 5. |
 | Missing or invalid webhook | Make sure that `slack-notifications` contains the environment secret `SLACK_WEBHOOK_URL` for your channel. |
 | Slack delivery failed or remains uncertain | Look in the channel before you retry. The sender makes one attempt to avoid duplicates. You can still download a successful scan from GitHub. |
+
+
+<details>
+<summary>For DriftCTL contributors only</summary>
+
+In the DriftCTL repository, use [Drift monitor (offline)](../.github/workflows/drift-monitor.yml). It reads the files from this repository. On a pull request that changes monitor files, open **Checks** and select **monitor**. The summary shows six sample scans. Pull requests never send Slack messages. Step 5 applies only to the separate example.
+
+</details>
