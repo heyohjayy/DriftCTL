@@ -187,7 +187,7 @@ This visual index contains the sanitized evidence captured while validating Drif
 
 ## Sprint 4A.2 - GitHub Actions and Slack
 
-The [GitHub Actions walkthrough](../GITHUB_ACTIONS.md#test-one-scenario-manually) uses sample inventories and a real Slack channel.
+The [GitHub Actions walkthrough](../GITHUB_ACTIONS.md#6-compare-your-results-with-the-screenshots) uses sample inventories and a real Slack channel.
 
 ### 31 - Clean Scan Confirmation in Slack
 

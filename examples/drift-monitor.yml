@@ -1,0 +1,130 @@
+name: DriftCTL sample scan
+
+on:
+  workflow_dispatch:
+    inputs:
+      scenario:
+        description: Choose one offline scan (failure deliberately fails the run)
+        type: choice
+        required: true
+        default: clean
+        options:
+          - clean
+          - minor
+          - moderate
+          - severe
+          - critical
+          - mixed
+          - failure
+      send_slack:
+        description: Send this test notification to Slack
+        type: boolean
+        default: false
+      notify_clean:
+        description: Include a confirmation when the scan is clean
+        type: boolean
+        default: false
+  # Optional: remove the two comment markers below to run the clean sample every six hours.
+  # schedule:
+  #   - cron: '17 */6 * * *'
+
+permissions:
+  contents: read
+
+jobs:
+  monitor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      preview: ${{ steps.scan.outputs.preview }}
+      scan_outcome: ${{ steps.scan.outcome }}
+      artifact_id: ${{ steps.evidence.outputs.artifact-id }}
+      evidence_outcome: ${{ steps.compare.outcome }}
+    env:
+      AWS_EC2_METADATA_DISABLED: "true"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: heyohjayy/DriftCTL
+          ref: 1b9fad7f22230c56d13d807beb72e3e319dbf977
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install DriftCTL and test dependencies
+        run: python -m pip install -e ".[dev]"
+      - name: Run tests before scanning
+        run: python -m pytest
+      - name: Scan test files and preview notifications
+        id: scan
+        env:
+          SCENARIO: ${{ inputs.scenario || 'clean' }}
+          NOTIFY_CLEAN: ${{ (inputs.notify_clean || (github.event_name == 'schedule' && vars.DRIFTCTL_SAMPLE_SLACK == 'true')) && 'true' || 'false' }}
+        run: python scripts/offline_monitor.py "$RUNNER_TEMP/evidence"
+      - name: Upload reports and audit logs
+        id: evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: driftctl-offline-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/evidence/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Download the uploaded evidence
+        id: download
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: driftctl-offline-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/downloaded
+      - name: Wait for GitHub to list the new artifact
+        if: steps.download.outcome == 'failure'
+        run: sleep 10
+      - name: Retry the download by artifact ID in a fresh directory
+        if: steps.download.outcome == 'failure'
+        uses: actions/download-artifact@v4
+        with:
+          artifact-ids: ${{ steps.evidence.outputs.artifact-id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/downloaded-retry
+      - name: Compare downloaded files with scan output
+        id: compare
+        env:
+          ARTIFACT_URL: ${{ steps.evidence.outputs.artifact-url }}
+          DOWNLOAD_OUTCOME: ${{ steps.download.outcome }}
+        run: |
+          downloaded="$RUNNER_TEMP/downloaded"
+          if [ "$DOWNLOAD_OUTCOME" = failure ]; then
+            downloaded="$RUNNER_TEMP/downloaded-retry"
+          fi
+          diff -r "$RUNNER_TEMP/evidence" "$downloaded"
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          echo "[Download verified reports and audit logs]($ARTIFACT_URL) | [View workflow run]($run_url)" >> "$GITHUB_STEP_SUMMARY"
+
+  notify:
+    needs: monitor
+    if: >-
+      ${{ !cancelled() && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
+          ((github.event_name == 'workflow_dispatch' && inputs.send_slack &&
+            (needs.monitor.result == 'failure' || inputs.scenario != 'clean' || inputs.notify_clean)) ||
+           (github.event_name == 'schedule' && vars.DRIFTCTL_SAMPLE_SLACK == 'true')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    environment: slack-notifications
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: heyohjayy/DriftCTL
+          ref: 1b9fad7f22230c56d13d807beb72e3e319dbf977
+          persist-credentials: false
+          sparse-checkout: scripts/slack_notify.py
+          sparse-checkout-cone-mode: false
+      - name: Send one Slack notification
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          MONITOR_RESULT: ${{ needs.monitor.result }}
+          SCAN_OUTCOME: ${{ needs.monitor.outputs.scan_outcome }}
+          EVIDENCE_OUTCOME: ${{ needs.monitor.outputs.evidence_outcome }}
+          PREVIEW_JSON: ${{ needs.monitor.outputs.preview }}
+          ARTIFACT_ID: ${{ needs.monitor.outputs.artifact_id }}
+          SCENARIO: ${{ inputs.scenario || 'clean' }}
+        run: python3 -I scripts/slack_notify.py
