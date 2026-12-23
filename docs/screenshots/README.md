@@ -208,3 +208,13 @@ The [GitHub Actions walkthrough](../GITHUB_ACTIONS.md#test-one-scenario-manually
 
 `34-sprint4a2-critical-drift-report.png`
 ![The critical report shows port 22 open to any IPv4 address and lists the steps for review.](34-sprint4a2-critical-drift-report.png)
+
+### 35 - Mixed Severity Drift in One Slack Alert
+
+`35-sprint4a2-slack-mixed-severity-drift.png`
+![One Slack message lists critical, moderate and minor drift in order of severity.](35-sprint4a2-slack-mixed-severity-drift.png)
+
+### 36 - Intentional Scan Failure in Slack
+
+`36-sprint4a2-slack-scan-failure.png`
+![Slack reports the intentional scan failure and links to the workflow run.](36-sprint4a2-slack-scan-failure.png)

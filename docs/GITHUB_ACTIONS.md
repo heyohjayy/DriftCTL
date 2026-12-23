@@ -103,14 +103,16 @@ The second message shows SSH access from any IPv4 address. Use its download link
 
 ### Check multiple findings in one message
 
-Run `mixed`. Expect one critical alert with three findings.
-For the mixed scan, look for these entries in order.
+Run `mixed`. Slack uses the highest severity for the heading and lists all three findings in one message.
 
 1. `DRIFT-0002` shows critical drift on `public-ssh`.
 2. `DRIFT-0001` shows moderate drift on `extra-group`.
 3. `DRIFT-0003` shows minor drift on `monitor`.
 
-The preview keeps the report IDs so that you can find each entry in the report.
+![One Slack message lists critical, moderate and minor drift in order of severity.](screenshots/35-sprint4a2-slack-mixed-severity-drift.png)
+
+Select Download report and audit log. Match the three IDs in Slack to the entries in `mixed/report.md`.
+The IDs stay the same when DriftCTL sorts the findings.
 
 ## Download the evidence
 
@@ -140,6 +142,10 @@ Both outcomes can pass the workflow. A scan error returns `1`. Invalid arguments
 
 Run `failure` last with Slack delivery enabled. This test supplies invalid data on purpose.
 Expect a red `monitor` job, a green `notify` job and a `SCAN FAILED` alert with only the run link.
+
+![Slack reports the intentional scan failure and links to the workflow run.](screenshots/36-sprint4a2-slack-scan-failure.png)
+
+Select View workflow run to inspect the scanner error. The invalid inventory prevents DriftCTL from producing a report or audit log.
 
 A `WORKFLOW FAILED` alert means a step outside the scan failed. Open the run and locate the first failed step.
 If the initial download fails, the workflow waits ten seconds and retries once by artifact ID.
