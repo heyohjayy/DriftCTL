@@ -6,7 +6,7 @@ This is a copy-ready Linux walkthrough for a first DriftCTL live scan. It uses:
 - a separate administrative AWS CLI profile named `driftctl-terraform-admin` only to create and later remove a small disposable Terraform example; and
 - Ubuntu or Debian commands. For another Linux distribution, install equivalent packages first.
 
-The walkthrough creates an isolated VPC and a closed, unattached security group. It creates no compute, NAT gateway, load balancer, or public IP address. The scan itself is read-only. Still, every Terraform command changes AWS, so use a non-production AWS account and remove the sample as soon as the demonstration is complete.
+The walkthrough creates an isolated VPC and a closed, unattached security group. It creates no compute, NAT gateway, load balancer, or public IP address. The scan itself is read-only. Terraform creates and removes these resources when you apply the saved plans. Use a non-production account. Remove the example when you finish.
 
 > [!WARNING]
 > Never use the administrative Terraform profile as DriftCTL's scanning profile. Do not place access keys or secret keys in this document, Git, `driftctl.toml`, recordings, screenshots, or chat messages.
@@ -37,7 +37,7 @@ curl -fsSL https://apt.releases.hashicorp.com/gpg | sudo gpg --dearmor -o /usr/s
 ```
 
 ```bash
-echo "deb [signed-by=/usr/share/keyrings/hashicorp-archive-keyring.gpg] https://apt.releases.hashicorp.com $(. /etc/os-release && echo \"$VERSION_CODENAME\") main" | sudo tee /etc/apt/sources.list.d/hashicorp.list
+echo "deb [signed-by=/usr/share/keyrings/hashicorp-archive-keyring.gpg] https://apt.releases.hashicorp.com $(. /etc/os-release && echo "$VERSION_CODENAME") main" | sudo tee /etc/apt/sources.list.d/hashicorp.list
 ```
 
 ```bash
@@ -233,7 +233,7 @@ This is the same file as [`examples/live-usage/driftctl-read-only-policy.json`](
 </details>
 
 > [!WARNING]
-> AWS displays a secret access key only once. Store it only through your approved credential process. Do not reveal it on screen or include it in a recording.
+> Pause screen sharing and recording before you create or enter access keys. The AWS CLI masks saved keys in the prompt. Your terminal can display a new key as you type or paste it. AWS shows the secret key only once when you create it.
 
 ## 4. Configure AWS CLI Profiles
 
@@ -245,14 +245,14 @@ You must configure and verify **both** profiles in this section before moving to
 | `driftctl-terraform-admin` | Creates and destroys only the disposable VPC and security-group example. | Terraform commands in steps 5 and 8 |
 
 > [!IMPORTANT]
-> Configuring `driftctl-readonly` does **not** create `driftctl-terraform-admin`. They need different credentials and are configured separately. Do not continue to `terraform plan` until both `aws sts get-caller-identity` checks below return successfully.
+> Configuring `driftctl-readonly` does **not** create `driftctl-terraform-admin`. Run both `aws sts get-caller-identity` commands below. Before you run Terraform, make sure the two profiles use different identities in the same AWS account.
 
 <details>
 <summary><strong>Configure the read-only scanning profile</strong></summary>
 
-First create an access key for the dedicated **read-only** IAM user: **AWS Console** > **IAM** > **Users** > `driftctl-readonly` > **Security credentials** > **Access keys** > **Create access key**. Select **Command Line Interface (CLI)**, continue, then copy the access key ID and secret access key when AWS displays them.
+If your approved profile already works, skip key creation and configuration. Otherwise, obtain the credentials for the dedicated read-only user from **AWS Console** > **IAM** > **Users** > `driftctl-readonly` > **Security credentials** > **Access keys** > **Create access key**. Select **Command Line Interface (CLI)**, continue, then copy the access key ID and secret access key when AWS displays them.
 
-Now configure the read-only AWS CLI profile:
+If you need a new local profile, configure it now.
 
 ```bash
 aws configure --profile driftctl-readonly
@@ -263,7 +263,7 @@ Complete the prompts exactly as follows:
 | AWS CLI prompt | What to enter |
 | --- | --- |
 | `AWS Access Key ID [None]:` | The access key ID you just created for `driftctl-readonly`. |
-| `AWS Secret Access Key [None]:` | The matching secret access key. The terminal does not echo it while you type. |
+| `AWS Secret Access Key [None]:` | The secret access key that belongs to this access key ID. |
 | `Default region name [None]:` | `eu-west-1` |
 | `Default output format [None]:` | `json` |
 
@@ -282,7 +282,7 @@ The returned ARN should identify the dedicated read-only IAM user, such as `:use
 
 This second profile is required before Terraform can create or destroy the disposable sample. Use an approved **non-root** IAM user or role; never create access keys for the AWS account root user. If you need an access key for an approved IAM user, obtain it through **AWS Console** > **IAM** > **Users** > select that approved administrative user > **Security credentials** > **Access keys** > **Create access key**, then select **Command Line Interface (CLI)**.
 
-Do not use the read-only access key here.
+If this profile already works, skip to the identity check below. Otherwise, use credentials for the separate Terraform user.
 
 ```bash
 aws configure --profile driftctl-terraform-admin
@@ -293,7 +293,7 @@ Complete the prompts as follows:
 | AWS CLI prompt | What to enter |
 | --- | --- |
 | `AWS Access Key ID [None]:` | The access key ID for your approved non-root administrative IAM user. |
-| `AWS Secret Access Key [None]:` | The matching secret access key. The terminal does not echo it while you type. |
+| `AWS Secret Access Key [None]:` | The secret access key that belongs to this access key ID. |
 | `Default region name [None]:` | `eu-west-1` |
 | `Default output format [None]:` | `json` |
 
@@ -311,7 +311,7 @@ Do not continue until both identity commands have returned successfully. If the 
 
 ## 5. Create the Disposable Terraform Example
 
-Create the example project outside the DriftCTL repository.
+Use a new, empty folder for the sample. If the directory below already contains files, stop and choose another folder.
 
 The `-p` flag means "create parent directories if necessary, and do not report an error if the directory already exists."
 
@@ -450,7 +450,7 @@ The generated file tells future `driftctl scan` commands to read Terraform state
 
 ## 7. Run the Read-Only Scan
 
-Clear the administrative Terraform profile so the terminal has no administrative default, then run the normal DriftCTL product command. DriftCTL reads `aws_profile = "driftctl-readonly"` from `driftctl.toml` and uses that separate read-only identity.
+Clear the profile variable you set for Terraform. This leaves any other AWS credential sources unchanged. DriftCTL reads `aws_profile = "driftctl-readonly"` from `driftctl.toml` and uses that separate read-only identity.
 
 ```bash
 unset AWS_PROFILE
@@ -467,11 +467,17 @@ The baseline should show `0` findings and `No drift detected`. DriftCTL writes t
 
 ## 8. Destroy the Disposable Example
 
-Do this promptly after recording the clean scan. The AWS CLI profile below is the administrative Terraform profile, not the read-only profile.
+When you finish, return to the disposable example directory. The AWS CLI profile below is the administrative Terraform profile, not the read-only profile.
 
 ```bash
 export AWS_PROFILE="driftctl-terraform-admin"
 ```
+
+```bash
+aws sts get-caller-identity
+```
+
+If the account or identity differs from the one that created the sample, stop.
 
 ```bash
 terraform plan -destroy -var="aws_region=eu-west-1" -out=driftctl-live-example-destroy.tfplan
@@ -493,14 +499,18 @@ Confirm the local Terraform state no longer contains the disposable resources.
 terraform state list
 ```
 
-The command should return no resources. DriftCTL remains installed through `pipx`; you can reuse it later with a different Terraform project and a read-only profile.
+Expect no resources. Clear the administrative profile before switching projects. DriftCTL stays installed.
+
+```bash
+unset AWS_PROFILE
+```
 
 ## Next Steps: Scan Your Own Environment
 
 This walkthrough is a disposable proof that DriftCTL is installed and can compare Terraform state with live AWS. It does **not** scan the infrastructure you actually manage. After the teardown succeeds, use the same installed `driftctl` command with your own Terraform project:
 
 1. Change to the root directory that owns your own applied Terraform state.
-2. Confirm `terraform show -json` succeeds there.
+2. Run `terraform state list` and confirm the expected resources. Run `terraform show -json > /dev/null` to avoid displaying sensitive values.
 3. Run `driftctl init`, enter your own dedicated read-only profile, Region, and optional tag scope.
 4. Run `driftctl scan` from that same Terraform directory.
 

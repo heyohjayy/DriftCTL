@@ -1,10 +1,20 @@
 # Run DriftCTL with GitHub Actions
 
-Add [one workflow file](../examples/drift-monitor.yml) to your repository. Run a scan, download the report and audit log, and send an optional Slack notification. You can do everything in your browser.
+Run DriftCTL on GitHub to see how it reports drift and sends Slack alerts. Start a scan from your browser. GitHub runs the scan on a temporary machine and saves the report and audit log in your repository.
+
+## What goes in your repository?
+
+Review the [workflow for your repository](../examples/drift-monitor.yml) and the [code it runs](https://github.com/heyohjayy/DriftCTL/tree/1b9fad7f22230c56d13d807beb72e3e319dbf977) before you add it. Copy only the YAML file into `.github/workflows/drift-monitor.yml`. GitHub downloads DriftCTL, its scripts, tests and sample data for each run. You can start with an existing repository or [create a repository](https://github.com/new) with a README.
+
+## What does the scan compare?
+
+DriftCTL compares [expected.json](../tests/fixtures/monitor/expected.json), a sample of applied Terraform state, with a file that represents AWS. For example, [clean.json](../tests/fixtures/monitor/clean.json) matches the expected state. [critical.json](../tests/fixtures/monitor/critical.json) simulates public SSH access. [mixed.json](../tests/fixtures/monitor/mixed.json) contains three differences.
+
+Choose one scenario. You do not need to copy the JSON files or run every scenario. The [screenshots](#6-compare-your-results-with-the-screenshots) show the results of earlier runs.
 
 > [!IMPORTANT]
-> This workflow runs in your repository and compares two [sample inventories](../tests/fixtures/monitor/). It does not read your Terraform state or contact AWS.
-> A clean result applies only to the sample. For a live scan of your infrastructure, follow [Option C in the usage guide](USAGE.md#6-choose-your-first-scan).
+> Both manual and scheduled runs use sample data. They do not read your Terraform files, state or AWS account.
+> To inspect your own AWS resources from your computer, open [section 6 of the usage guide](USAGE.md#6-choose-your-first-scan). Expand **Option C: Scan your own Terraform-managed AWS environment**.
 
 ## What you need
 
@@ -30,14 +40,7 @@ GitHub runs the tests and installs DriftCTL on its own machine. You need no loca
 
 Keep both `repository: heyohjayy/DriftCTL` lines and their `ref` values. They tell GitHub where to get the [exact DriftCTL code](https://github.com/heyohjayy/DriftCTL/tree/1b9fad7f22230c56d13d807beb72e3e319dbf977) for the scan and Slack delivery. GitHub stores the results in your repository.
 
-<details>
-<summary>Already working in the DriftCTL repository?</summary>
-
-Use the existing [Drift monitor (offline) workflow](../.github/workflows/drift-monitor.yml). It uses files from the DriftCTL checkout. Skip step 1 and select **Drift monitor (offline)** in step 2.
-
-For a pull request that changes the monitor, its tests or sample files, open **Checks** → **monitor**. The summary shows six sample scans. Pull requests never send Slack messages. The schedule in step 5 applies only to the separate example file.
-
-</details>
+The [internal DriftCTL workflow](../.github/workflows/drift-monitor.yml) expects the entire DriftCTL repository. Use the [standalone example](../examples/drift-monitor.yml) for your own repository.
 
 ## 2. Run your first scan
 
@@ -66,7 +69,7 @@ Open **Actions** in your repository to see the result. This command uses the def
 
 ## 3. Connect Slack (optional)
 
-If you only want reports in GitHub, skip to [step 5](#5-run-the-sample-every-six-hours-optional). For Slack, complete these three steps once.
+If you only want a manual report, you can stop here. For scheduled reports without Slack, skip to [step 5](#5-run-the-sample-every-six-hours-optional). For Slack, complete these three steps once.
 
 <details>
 <summary>3a. Create a private Slack channel</summary>
@@ -163,7 +166,7 @@ To silence scheduled messages, set the variable to `false`. To stop scheduled ru
 
 ## 6. Compare your results with the screenshots
 
-These screenshots show sample runs in the DriftCTL Slack channel. Use the same scenarios in your repository to compare results.
+These screenshots show sample runs in the DriftCTL Slack channel. Expand any example to see what the message contains. You can skip the extra runs.
 
 | Scenario | What changed | Result |
 | --- | --- | --- |
@@ -254,3 +257,11 @@ A clean scan returns exit code `0`. Drift returns `2`. The workflow accepts drif
 | GitHub skipped `notify` | For manual runs, use the default branch and select the delivery box. For `clean`, select both boxes. For scheduled runs, see step 5. |
 | Missing or invalid webhook | Make sure that `slack-notifications` contains the environment secret `SLACK_WEBHOOK_URL` for your channel. |
 | Slack delivery failed or remains uncertain | Look in the channel before you retry. The sender makes one attempt to avoid duplicates. You can still download a successful scan from GitHub. |
+
+
+<details>
+<summary>For DriftCTL contributors only</summary>
+
+In the DriftCTL repository, use [Drift monitor (offline)](../.github/workflows/drift-monitor.yml). It reads the files from this repository. On a pull request that changes monitor files, open **Checks** and select **monitor**. The summary shows six sample scans. Pull requests never send Slack messages. Step 5 applies only to the separate example.
+
+</details>

@@ -32,17 +32,16 @@ The tool compares Terraform's recorded expected state with live AWS inventory, i
 | Environment scoping | Supports repeatable `--tag KEY=VALUE` filters so a scan can focus on one environment without unrelated regional resources creating findings. |
 | Current AWS coverage | EC2 instances, security groups and their inline or standalone Terraform rules, S3 bucket public-access and encryption controls, VPCs, subnets, internet gateways, NAT gateways, route tables, network ACLs, IAM roles and instance profiles, Application Load Balancers, target groups, listeners, listener rules, RDS DB instances, ECS clusters, task definitions and services, Lambda functions, scheduled EventBridge rules and targets, CloudWatch log groups, EKS clusters and managed node groups, plus Route 53 hosted zones and records. Unsupported Terraform types are reported as collection diagnostics rather than misclassified as drift. |
 | Extension model | Future AWS services will be added through the same adapter, collector, comparison, severity, reporting, and validation pattern. Each supported service is documented here when it becomes part of the tool. |
-| Automation | Use DriftCTL reports, audit logs, and exit codes in GitHub Actions or Jenkins. The [GitHub Actions test workflow](docs/GITHUB_ACTIONS.md) previews every severity and supports optional Slack delivery with sample data. |
+| Automation | Use DriftCTL reports, audit logs and exit codes in [GitHub Actions](docs/GITHUB_ACTIONS.md) or Jenkins. |
 
 ## How DriftCTL Is Used
 
-DriftCTL supports two team workflows:
+Choose where to run DriftCTL and what to compare.
 
-- **Manual scanning:** After a Terraform apply, during an investigation, or before an approved change, an engineer runs a read-only scan against the applied Terraform state and corresponding AWS environment. DriftCTL reports supported differences within the chosen tag scope. It can inspect production or non-production infrastructure when the team applies its normal access controls and change process. See the [Usage Guide](docs/USAGE.md) for the complete first-time and repeatable manual workflow.
+- **Manual scanning.** [Scan from your computer](docs/USAGE.md#6-choose-your-first-scan). On Windows, macOS or Linux, compare your applied Terraform state with live AWS resources. You can also try the offline example without AWS.
+- **Team automation.** [Run DriftCTL with GitHub Actions](docs/GITHUB_ACTIONS.md) on demand or on a schedule. Copy one workflow file into your repository to try the sample scans, download reports and send Slack alerts. The optional six-hour schedule repeats the clean sample.
 
-- **Team automation:** Teams can run the same read-only comparison on demand or on a schedule. The offline workflow tests one notification per scan with drift. It lists each finding in order of severity. Clean scans save evidence and stay silent by default.
-
-The optional controlled-validation procedures in [the validation guide](docs/VALIDATION.md) document how DriftCTL's detection behavior was verified in a non-production environment. They are evidence, not a third operating mode or a prerequisite for using DriftCTL. In routine use, DriftCTL reports supported drift that already exists; teams do not need to create drift first.
+The [validation guide](docs/VALIDATION.md) shows how we tested detection in a non-production environment. You can skip these tests.
 
 > [!NOTE]
 > DriftCTL reads applied Terraform state with `terraform show -json`. It does not run `terraform init`, `terraform plan`, `terraform apply`, or `terraform refresh`, and it does not call AWS APIs that create, update, or delete resources.
@@ -52,11 +51,15 @@ The optional controlled-validation procedures in [the validation guide](docs/VAL
 
 ## Quick Walkthrough Video
 
+Follow the [Linux walkthrough](docs/LINUX_USAGE.md) to install DriftCTL with `pipx`, scan a temporary AWS environment and remove it. The Quick Start below uses your existing Terraform project.
+
 [![Watch the DriftCTL quick walkthrough video](docs/assets/driftctl-video-thumbnail.png)](https://drive.google.com/file/d/1U6NtNz159ifVqohTmNyWy6fPstm8255j/view?usp=sharing)
 
 ## Quick Start
 
-DriftCTL is designed to inspect **your existing Terraform-managed AWS environment**. Install the released package, configure a dedicated read-only AWS identity, and run the scan from your own Terraform project's applied state. You need Python 3.11+, `pipx`, Terraform, and AWS CLI; the detailed, first-time-user guide is [`docs/USAGE.md`](docs/USAGE.md).
+Use these steps for an existing Terraform project. For a sample run in GitHub, use the [GitHub Actions guide](docs/GITHUB_ACTIONS.md) instead.
+
+Install Python 3.11 or later, Terraform and the AWS CLI. The [installation guide](docs/USAGE.md#3-install-required-tools) covers Windows, macOS and Linux.
 
 > [!WARNING]
 > Begin with a non-production environment. DriftCTL does not mutate AWS or Terraform, but its reports can contain sensitive infrastructure details.
@@ -79,7 +82,7 @@ This path is for Ubuntu or Debian. `pipx ensurepath` makes the command available
 
 </details>
 
-2. Install the released package and confirm the product command:
+2. Run these commands in PowerShell, Bash or Zsh. The first command downloads [`drift-control`](https://pypi.org/project/drift-control/) from PyPI and installs the `driftctl` command. The second shows the available commands.
 
 ```bash
 pipx install drift-control
@@ -124,9 +127,9 @@ aws sso login --profile driftctl-readonly
 <details>
 <summary><strong>Option B: Dedicated shared AWS CLI profile</strong></summary>
 
-Use this in a personal or learning account only when programmatic IAM-user credentials are permitted. Run the following and enter only credentials for the read-only identity. Treat the access key and secret key as private credentials: never share them, and make sure they are not visible in recordings or screenshots.
+Use this option only if your account permits IAM user access keys. Pause screen sharing and recording before you enter credentials. The terminal can display the new key as you type or paste it.
 
-Before running it, obtain those values from **AWS Console** > **IAM** > **Users** > select the dedicated read-only user > **Security credentials** > **Access keys** > **Create access key**. Select **Command Line Interface (CLI)**, then copy the access key ID and secret access key when AWS displays them. The secret key is shown only once.
+If you need new credentials, obtain them from **AWS Console** > **IAM** > **Users** > select the dedicated read-only user > **Security credentials** > **Access keys** > **Create access key**. Select **Command Line Interface (CLI)**, then copy the access key ID and secret access key when AWS displays them. The secret key is shown only once.
 
 ```powershell
 aws configure --profile driftctl-readonly
@@ -139,7 +142,7 @@ At the prompts, enter the new read-only user's access key ID and secret access k
 <details>
 <summary><strong>Option C: Existing approved profile or assumed role</strong></summary>
 
-Use the existing profile or role name directly. Do not run either configuration command above.
+Use the name of your existing AWS CLI profile. If it assumes a role, enter the profile name when DriftCTL asks. Skip the configuration commands above.
 
 </details>
 
@@ -155,21 +158,23 @@ aws sts get-caller-identity --profile driftctl-readonly
 
 </details>
 
-4. In the root of **your own Terraform project**, verify that Terraform can read its applied state.
+4. Open a terminal in the root of your initialized Terraform project. Select the workspace that holds your applied state. Make sure that Terraform lists the resources you expect and can read the state. If either command fails or the list is empty, stop and check the project, workspace and state access.
 
 **Windows PowerShell**
 
 ```powershell
+terraform state list
 terraform show -json | Out-Null
 ```
 
 **macOS or Linux (Bash/Zsh)**
 
 ```bash
+terraform state list
 terraform show -json > /dev/null
 ```
 
-5. Create the scan configuration in that Terraform project:
+5. For a new project configuration, run this command once. If the project already has a `driftctl.toml` file, review it and skip to step 6.
 
 ```bash
 driftctl init
@@ -183,13 +188,13 @@ Enter the read-only AWS CLI profile, AWS Region, and optional `KEY=VALUE` tag sc
 driftctl scan
 ```
 
-DriftCTL writes a report and hash-chained audit evidence, then exits `0` when clean, `2` when it finds drift, or `1` when the scan cannot complete. A finding is evidence for a human decision, never automatic remediation.
+Open `driftctl-output/live-report.md` and `driftctl-output/events.jsonl`. Review any recommended changes before you act. For exit codes, see [Read the Results](docs/USAGE.md#7-read-the-results).
 
-No Terraform infrastructure yet? Use the no-cost, disposable [live-usage sample](examples/live-usage/) or the credential-free [offline fixtures](examples/) described in the full [Usage Guide](docs/USAGE.md). For a direct Ubuntu/Debian walkthrough that uses the disposable example, see the [Linux quick walkthrough](docs/LINUX_USAGE.md). Contributors and users who want repository examples can still [install from source](docs/USAGE.md#install-from-source-optional).
+No Terraform project yet? In [Choose Your First Scan](docs/USAGE.md#6-choose-your-first-scan), choose A for an offline demo or B for a disposable AWS example. Contributors can also [install from source](docs/USAGE.md#install-from-source-optional).
 
 ## Learn More
 
-- [GitHub Actions and Slack validation](docs/GITHUB_ACTIONS.md) explains how to test alerts and download reports and audit logs with sample data.
+- [Run DriftCTL with GitHub Actions](docs/GITHUB_ACTIONS.md) explains how to test alerts and download reports and audit logs with sample data.
 - [Usage guide](docs/USAGE.md): the complete first-time-user workflow for scanning your own Terraform-managed AWS environment.
 - [Linux quick walkthrough](docs/LINUX_USAGE.md): one copy-ready Ubuntu/Debian path using separate Terraform-admin and read-only scanning profiles with the disposable example.
 - [Architecture](docs/ARCHITECTURE.md): the scan pipeline, provider-neutral data model, safety boundaries, evidence design, and extension model.
