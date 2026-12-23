@@ -3,16 +3,35 @@ name: Drift monitor (offline)
 on:
   workflow_dispatch:
     inputs:
+      scenario:
+        description: Choose one offline scan (failure deliberately fails the run)
+        type: choice
+        required: true
+        default: clean
+        options:
+          - clean
+          - minor
+          - moderate
+          - severe
+          - critical
+          - mixed
+          - failure
+      send_slack:
+        description: Send this test notification to Slack
+        type: boolean
+        default: false
       notify_clean:
-        description: Preview a confirmation for clean scans
+        description: Include a confirmation when the scan is clean
         type: boolean
         default: false
   pull_request:
     paths:
       - ".github/workflows/drift-monitor.yml"
       - "scripts/offline_monitor.py"
+      - "scripts/slack_notify.py"
       - "tests/fixtures/monitor/**"
       - "tests/test_offline_monitor.py"
+      - "tests/test_slack_notify.py"
 
 permissions:
   contents: read
@@ -21,6 +40,10 @@ jobs:
   monitor:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      preview: ${{ steps.scan.outputs.preview }}
+      scan_outcome: ${{ steps.scan.outcome }}
+      artifact_id: ${{ steps.evidence.outputs.artifact-id }}
     env:
       AWS_EC2_METADATA_DISABLED: "true"
     steps:
@@ -35,7 +58,9 @@ jobs:
       - name: Run tests before scanning
         run: python -m pytest
       - name: Scan test files and preview notifications
+        id: scan
         env:
+          SCENARIO: ${{ inputs.scenario }}
           NOTIFY_CLEAN: ${{ inputs.notify_clean && 'true' || 'false' }}
         run: python scripts/offline_monitor.py "$RUNNER_TEMP/evidence"
       - name: Upload reports and audit logs
@@ -58,3 +83,29 @@ jobs:
           diff -r "$RUNNER_TEMP/evidence" "$RUNNER_TEMP/downloaded"
           run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           echo "[Download verified reports and audit logs]($ARTIFACT_URL) | [View workflow run]($run_url)" >> "$GITHUB_STEP_SUMMARY"
+
+  notify:
+    needs: monitor
+    if: >-
+      ${{ !cancelled() && github.event_name == 'workflow_dispatch' && inputs.send_slack &&
+          (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feat/sprint4-slack-integration') &&
+          (needs.monitor.result == 'failure' ||
+           (needs.monitor.result == 'success' && (inputs.scenario != 'clean' || inputs.notify_clean))) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    environment: slack-notifications
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/slack_notify.py
+          sparse-checkout-cone-mode: false
+      - name: Send one Slack notification
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          MONITOR_RESULT: ${{ needs.monitor.result }}
+          SCAN_OUTCOME: ${{ needs.monitor.outputs.scan_outcome }}
+          PREVIEW_JSON: ${{ needs.monitor.outputs.preview }}
+          ARTIFACT_ID: ${{ needs.monitor.outputs.artifact_id }}
+          SCENARIO: ${{ inputs.scenario }}
+        run: python3 -I scripts/slack_notify.py

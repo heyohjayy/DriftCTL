@@ -1,15 +1,15 @@
-# Run DriftCTL with GitHub Actions
+# Validate GitHub Actions and Slack with sample data
 
-The [offline workflow](../.github/workflows/drift-monitor.yml) compares six [sample inventories](../tests/fixtures/monitor/) with the same expected security group.
-It runs the tests first, then runs `driftctl scan` for each sample.
+This guide covers the DriftCTL test environment. The [workflow](../.github/workflows/drift-monitor.yml) uses [sample inventories](../tests/fixtures/monitor/).
+It runs the tests first. Pull requests run six scans. A manual run tests one scenario.
 You need a GitHub account with read access to download the files.
 
 > [!NOTE]
-> The workflow shows Slack previews in GitHub. It sends no messages.
-> It uses no AWS credentials, Terraform state, Slack webhook, or schedule.
+> Pull requests only preview messages in GitHub. A manual run can send one real Slack message with test data.
+> These tests use no AWS credentials, live Terraform state, or schedule.
 > For a live scan from your own computer, use the [usage guide](USAGE.md).
 
-## Open a run
+## Review a pull request
 
 1. Open the pull request on GitHub.
 2. Select Checks.
@@ -20,32 +20,58 @@ The workflow runs when a pull request changes the workflow, monitor script, moni
 If you only change documentation, use the most recent run for the same code.
 
 <details>
-<summary>Run the test manually after the workflow reaches the default branch</summary>
+<summary>Configure the test channel and GitHub environment once</summary>
 
-You need write access to start a manual run.
+1. Create a private Slack channel such as `#drift-alerts`.
+2. Open [Slack apps](https://api.slack.com/apps) and select the DriftCTL app in that workspace.
+3. Open Incoming Webhooks and enable Activate Incoming Webhooks.
+4. Select Add New Webhook to Workspace and authorize the test channel.
+5. Open the repository on GitHub. Under Settings, select Environments.
+6. Create or open `slack-notifications`.
+7. Under Deployment branches and tags, choose Selected branches and tags.
+8. Allow `main` and, during branch testing, `feat/sprint4-slack-integration` as separate branch rules.
+9. Under Environment secrets, add `SLACK_WEBHOOK_URL`. Paste the channel webhook URL into the value field.
+10. After the merge, remove the temporary branch rule.
 
-1. Open Actions in the repository.
-2. Select Drift monitor (offline).
-3. Select Run workflow.
-4. Choose the branch to test.
-5. To see a clean message, select Preview a confirmation for clean scans.
-6. Select Run workflow to start the test.
-7. Open the new run and read the summary.
-
-The option affects only the clean preview. Both settings save the clean report and audit log.
+Keep the URL out of screenshots, logs, and source control. Anyone with the URL can post to the channel.
+See [Slack incoming webhooks](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/) and [GitHub environments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments).
 
 </details>
 
+## Test one scenario manually
+
+You need write access to the repository. Start with a preview.
+
+1. Open Actions and select Drift monitor (offline).
+2. Select Run workflow and choose the branch with the Slack changes.
+3. Choose `mixed` and leave both boxes clear.
+4. Select Run workflow. Open the summary and compare the findings with the table below.
+5. After you confirm the destination channel, repeat the run with Send this test notification to Slack selected.
+6. In Slack, find one message with three findings. Open both links in the message.
+7. Repeat with each scenario. For `clean`, test both settings of Include a confirmation when the scan is clean.
+
+If the form lacks the new inputs, use the [GitHub CLI](https://cli.github.com/manual/gh_workflow_run) after the branch reaches GitHub.
+This example runs a preview on the test branch. It keeps Slack delivery off.
+
+```shell
+gh workflow run drift-monitor.yml --repo heyohjayy/DriftCTL --ref feat/sprint4-slack-integration -f scenario=mixed -f send_slack=false -f notify_clean=false
+```
+
+The delivery job accepts manual runs from the two allowed branches only. It skips a clean scan unless you select both boxes.
+Each Slack message starts with `Test`. A successful scan includes links to the evidence ZIP and the workflow run.
+The failure test sends only the run link. It deliberately fails the scan job even when Slack accepts the message.
+
 ## Read the notification previews
 
-| Sample folder | What changed | Expected preview |
+| Scenario | What changed | Expected preview |
 | --- | --- | --- |
 | `clean` | Nothing changed | No alert by default |
-| `ordinary` | The Owner tag changed from platform to operations | Minor, informational |
+| `minor` (folder `ordinary`) | The Owner tag changed from platform to operations | Minor, informational |
 | `moderate` | A new rule allows TCP port 443 from `10.0.0.0/8` | Moderate, review required |
 | `severe` | The expected security group is missing | Severe, urgent review |
 | `critical` | A new rule allows SSH on port 22 from any IPv4 address | Critical, immediate attention required |
 | `mixed` | Public SSH, an extra group, and a changed tag | One critical preview with all three findings |
+| `failure` (manual only) | Invalid inventory file | Scan failed, investigation required |
 
 Each preview shows the resource, change, expected and current values, and recommended action.
 The engineer decides what to change. DriftCTL never applies the recommendation.
@@ -65,10 +91,10 @@ The workflow downloads the artifact and compares every file with the original be
 
 1. In the run summary, select Download verified reports and audit logs.
 2. Extract the ZIP file.
-3. Open the `clean` folder.
-4. Make sure that `report.md` says `No drift detected.`.
+3. Open the folder for your scenario.
+4. For `clean`, make sure that `report.md` says `No drift detected.`.
 5. Compare the report scan ID with `scan_id` on the first line of `events.jsonl`.
-6. Repeat the ID comparison in the other five folders.
+6. For a pull request, repeat the ID comparison in the other five folders.
 
 Each folder contains a Markdown report and a JSONL audit log.
 Each line of the log records one event. The monitor checks the links between events for each scan.
@@ -79,8 +105,8 @@ GitHub keeps the artifact for seven days.
 A clean scan returns exit code `0`. A scan with drift returns `2` when the evidence confirms the findings.
 Both outcomes can pass the workflow. A scan error returns `1`. Invalid arguments can also return `2` without valid evidence.
 
-If the scan or evidence check fails, the summary shows a failure preview and the job stops.
-The automated tests simulate this failure separately from the six successful scans.
+If the scan or evidence check fails, the monitor job fails. The notification job can still report the failure.
+If a test or artifact step fails, Slack reports a workflow failure. The scan result alone cannot confirm a successful run.
 
 | Symptom | Next step |
 | --- | --- |
@@ -88,3 +114,7 @@ The automated tests simulate this failure separately from the six successful sca
 | Scan failed or the evidence does not match | Open the scan step and read the error for that sample. Treat the result as unknown. |
 | No download link | Inspect the upload, download, and comparison steps. The link appears only after all three succeed. |
 | The link expired | Start a new run to create fresh evidence. |
+| Slack job skipped | Check the event, branch, delivery option, and clean confirmation setting. Pull requests never send messages. |
+| Missing or invalid webhook | Check the environment name and secret. Use the incoming webhook for the test channel. |
+| Slack delivery unconfirmed | Check the channel before you retry. The sender makes one attempt to avoid duplicate messages. |
+| Slack job failed after a successful scan | Open the run summary to download the evidence. A delivery error does not change the scan result. |

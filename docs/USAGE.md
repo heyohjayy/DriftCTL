@@ -605,7 +605,8 @@ driftctl scan --fail-on severe
 
 This option changes only the exit code. The report and audit log still include every finding.
 The [offline GitHub Actions workflow](GITHUB_ACTIONS.md) omits `--fail-on` so that even minor drift returns code `2`.
-It previews one notification per scan with drift. Clean scans save both files and stay silent by default.
+It previews one notification per scan with drift. Manual test runs can send the preview to Slack.
+Clean scans save both files and stay silent by default.
 
 ## 9. Troubleshooting
 
