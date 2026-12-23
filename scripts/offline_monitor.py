@@ -95,7 +95,11 @@ def describe_change(finding: dict) -> str:
 
 def alert_preview(findings: list[dict], *, notify_clean: bool = False) -> str | None:
     if not findings:
-        return "DriftCTL | Clean scan. No drift detected." if notify_clean else None
+        if not notify_clean:
+            return None
+        # read_evidence checks the single expected and live group in this sample.
+        return ("🟢 DriftCTL | Clean scan. No drift detected.\n"
+                "Environment: Offline validation\nExpected: 1 | Live: 1 | Findings: 0")
 
     # Keep report IDs when arranging findings from critical to minor.
     priority = (Severity.CRITICAL, Severity.SEVERE, Severity.MODERATE, Severity.MINOR)
@@ -113,7 +117,7 @@ def alert_preview(findings: list[dict], *, notify_clean: bool = False) -> str | 
             f"Current: {describe_group(finding['live'])}",
             f"Recommended action: {finding['remediation']['summary']}",
         ])
-    lines.append("Remediation requires approval.")
+    lines.extend(["", "Remediation requires approval."])
     return "\n".join(lines)
 
 
@@ -126,32 +130,49 @@ def write_summary(scenario: str, status: str, preview: str | None) -> None:
             stream.write(summary)
 
 
-def run(output: Path, *, notify_clean: bool = False) -> None:
+def run(output: Path, *, scenario: str = "", notify_clean: bool = False) -> None:
+    # Pull requests run the full suite. Only a single selected scan can feed Slack.
+    selected = "ordinary" if scenario == "minor" else scenario
+    if selected and selected not in EXPECTED and selected != "failure":
+        raise ValueError("Unknown offline scan scenario")
     # Only upload files from this run.
     output.mkdir(parents=True, exist_ok=False)
-    for scenario, (live_count, expected) in EXPECTED.items():
-        directory = output / scenario
+    for sample in ([selected] if selected else EXPECTED):
+        directory = output / sample
         directory.mkdir()
+        live = FIXTURES / ("invalid-inventory.txt" if sample == "failure" else f"{sample}.json")
         try:
             result = subprocess.run([
                 "driftctl", "scan",
                 "--expected", str(FIXTURES / "expected.json"),
-                "--live", str(FIXTURES / f"{scenario}.json"),
+                "--live", str(live),
                 "--report", str(directory / "report.md"),
                 "--audit", str(directory / "events.jsonl"),
             ], check=False)
+            if sample == "failure":
+                if result.returncode != 1:
+                    raise RuntimeError(f"Expected scanner exit code 1, got {result.returncode}.")
+                raise RuntimeError("Intentional failure test. DriftCTL returned exit code 1.")
+            live_count, expected = EXPECTED[sample]
             findings = read_evidence(directory, result.returncode, live_count)
             severities = [Severity(finding["severity"]) for finding in findings]
             if Counter(severities) != Counter(expected):
-                raise ValueError(f"{scenario} expected {expected}, got {severities}")
+                raise ValueError(f"{sample} expected {expected}, got {severities}")
             preview = alert_preview(findings, notify_clean=notify_clean)
         except (OSError, RuntimeError, ValueError, KeyError, TypeError):
-            write_summary(scenario, "Scan or evidence check failed.",
+            write_summary(sample, "Scan or evidence check failed.",
                           "⚠️ DriftCTL | SCAN FAILED. Investigation required. Review the workflow logs.")
             raise
         status = "Drift detected" if findings else "Clean"
-        write_summary(scenario, f"{status} (exit {result.returncode}).", preview)
+        write_summary(sample, f"{status} (exit {result.returncode}).", preview)
+        if selected and preview and "GITHUB_OUTPUT" in os.environ:
+            # JSON keeps line breaks inside a single Actions output value.
+            with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as stream:
+                stream.write(f"preview={json.dumps(preview)}\n")
 
 
 if __name__ == "__main__":
-    run(Path(sys.argv[1]), notify_clean=os.getenv("NOTIFY_CLEAN") == "true")
+    try:
+        run(Path(sys.argv[1]), scenario=os.getenv("SCENARIO", ""), notify_clean=os.getenv("NOTIFY_CLEAN") == "true")
+    except (OSError, RuntimeError, ValueError, KeyError, TypeError) as error:
+        sys.exit(f"Offline monitor failed: {error}")

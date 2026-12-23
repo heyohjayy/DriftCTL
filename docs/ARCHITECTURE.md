@@ -134,7 +134,7 @@ Manual and automated runners invoke the same `driftctl scan` coordinator. The co
 
 This contract allows Jenkins or GitHub Actions to archive the report and audit log, apply notification policy, and distinguish an operational finding from a failed scan. Automation does not change the scanner's read-only behavior or perform remediation.
 
-### Offline notification previews
+### Offline scans and Slack delivery
 
 The [offline monitor](../scripts/offline_monitor.py) runs one scan per sample inventory.
 It validates the audit chain, scan ID, event counts, report, and exit code before it builds a preview.
@@ -144,7 +144,17 @@ If a scan or evidence check fails, the monitor writes a failure preview and fail
 The monitor reads each finding from the audit log and keeps its original report ID.
 It sorts findings by severity and uses the highest severity in the heading.
 Clean scans produce no preview unless the operator selects the manual confirmation option.
-The [workflow](GITHUB_ACTIONS.md) stores the evidence in GitHub and tests the download. It makes no calls to AWS or Slack.
+The [workflow](GITHUB_ACTIONS.md) stores the evidence in GitHub and compares the download with the original files.
+If the first download fails, the workflow waits ten seconds and retries once with the ID from the upload.
+The retry uses a separate folder so that partial files cannot affect the comparison.
+Pull requests run six samples without access to the Slack environment. Manual runs select one sample.
+
+The separate [Slack sender](../scripts/slack_notify.py) runs only after an operator enables delivery on an allowed branch.
+The `slack-notifications` environment supplies the webhook to the delivery step. The test and scan steps never receive it.
+The sender uses the validated preview and the artifact ID to build one message. Each finding has its own section.
+On failure, it links only to the run and preserves the failed job status.
+The sender makes one HTTPS request to Slack. It follows no redirects and never prints response bodies.
+These tests use no AWS access.
 
 ## Extending AWS Coverage
 

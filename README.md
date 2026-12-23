@@ -32,7 +32,7 @@ The tool compares Terraform's recorded expected state with live AWS inventory, i
 | Environment scoping | Supports repeatable `--tag KEY=VALUE` filters so a scan can focus on one environment without unrelated regional resources creating findings. |
 | Current AWS coverage | EC2 instances, security groups and their inline or standalone Terraform rules, S3 bucket public-access and encryption controls, VPCs, subnets, internet gateways, NAT gateways, route tables, network ACLs, IAM roles and instance profiles, Application Load Balancers, target groups, listeners, listener rules, RDS DB instances, ECS clusters, task definitions and services, Lambda functions, scheduled EventBridge rules and targets, CloudWatch log groups, EKS clusters and managed node groups, plus Route 53 hosted zones and records. Unsupported Terraform types are reported as collection diagnostics rather than misclassified as drift. |
 | Extension model | Future AWS services will be added through the same adapter, collector, comparison, severity, reporting, and validation pattern. Each supported service is documented here when it becomes part of the tool. |
-| Automation | Use DriftCTL reports, audit logs, and exit codes in GitHub Actions or Jenkins. The [offline GitHub Actions workflow](docs/GITHUB_ACTIONS.md) previews alerts for every severity. |
+| Automation | Use DriftCTL reports, audit logs, and exit codes in GitHub Actions or Jenkins. The [GitHub Actions test workflow](docs/GITHUB_ACTIONS.md) previews every severity and supports optional Slack delivery with sample data. |
 
 ## How DriftCTL Is Used
 
@@ -189,7 +189,7 @@ No Terraform infrastructure yet? Use the no-cost, disposable [live-usage sample]
 
 ## Learn More
 
-- [GitHub Actions guide](docs/GITHUB_ACTIONS.md) explains how to review notification previews and download reports and audit logs without AWS or Slack.
+- [GitHub Actions and Slack validation](docs/GITHUB_ACTIONS.md) explains how to test alerts and download reports and audit logs with sample data.
 - [Usage guide](docs/USAGE.md): the complete first-time-user workflow for scanning your own Terraform-managed AWS environment.
 - [Linux quick walkthrough](docs/LINUX_USAGE.md): one copy-ready Ubuntu/Debian path using separate Terraform-admin and read-only scanning profiles with the disposable example.
 - [Architecture](docs/ARCHITECTURE.md): the scan pipeline, provider-neutral data model, safety boundaries, evidence design, and extension model.

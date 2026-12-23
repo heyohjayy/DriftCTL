@@ -22,9 +22,10 @@ DriftCTL remains read-only throughout every lab: it reads Terraform state and AW
 
 ## Offline GitHub Actions test
 
-Use the [GitHub Actions guide](GITHUB_ACTIONS.md) to review the six offline scans and download their evidence.
+Use the [GitHub Actions and Slack validation steps](GITHUB_ACTIONS.md) to review the six offline scans and download their evidence.
 The tests cover clean, minor, moderate, severe, critical, and mixed results.
-They also simulate scan failures and reject incomplete or inconsistent evidence.
+Manual runs can send a single test message to Slack. Select `failure` to test the alert for an invalid inventory.
+The monitor rejects incomplete or inconsistent evidence.
 You can stop after this test. The live lab below requires separate AWS access.
 
 ## Before You Start
