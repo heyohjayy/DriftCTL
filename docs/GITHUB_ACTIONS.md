@@ -58,7 +58,7 @@ You can follow the browser steps without installing anything on your computer. Y
    <details>
    <summary>Which repository and ref lines do I keep?</summary>
 
-   Search the file for `actions/checkout@v4`. These two lines appear under `with:` in both the `monitor` and `notify` jobs.
+   Search the file for `actions/checkout@v7`. These two lines appear under `with:` in both the `monitor` and `notify` jobs.
 
    ```yaml
              repository: heyohjayy/DriftCTL

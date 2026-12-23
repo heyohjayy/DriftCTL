@@ -43,12 +43,12 @@ jobs:
     env:
       AWS_EC2_METADATA_DISABLED: "true"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           repository: heyohjayy/DriftCTL
           ref: 1b9fad7f22230c56d13d807beb72e3e319dbf977
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Install DriftCTL and test dependencies
@@ -111,7 +111,7 @@ jobs:
     timeout-minutes: 3
     environment: slack-notifications
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           repository: heyohjayy/DriftCTL
           ref: 1b9fad7f22230c56d13d807beb72e3e319dbf977
