@@ -2,7 +2,7 @@
 
 This guide records the non-production environments, deliberate drift scenarios, remediation checks, cleanup steps, and screenshots used to validate DriftCTL during development. It is an evidence and maintainer-validation guide, not the normal onboarding path for a person using DriftCTL on their own infrastructure.
 
-For first-time installation and real-world usage against your own Terraform-managed AWS environment, start with [`docs/USAGE.md`](USAGE.md). That guide covers cloning, platform-specific installation, read-only AWS access, Terraform state, configuration, reports, audit evidence, and normal repeatable scans.
+For first-time installation and real-world usage against your own Terraform-managed AWS environment, start with [`docs/USAGE.md`](USAGE.md). That guide covers installation with `pipx`, read-only AWS access, Terraform state, configuration, reports, audit evidence, and normal repeatable scans.
 
 For an Ubuntu or Debian first-run walkthrough that uses the disposable live example and explicitly separates the Terraform-admin and read-only scanning profiles, see [`docs/LINUX_USAGE.md`](LINUX_USAGE.md).
 
@@ -22,9 +22,14 @@ DriftCTL remains read-only throughout every lab: it reads Terraform state and AW
 
 ## Offline GitHub Actions test
 
-Use the [GitHub Actions and Slack validation steps](GITHUB_ACTIONS.md) to review the six offline scans and download their evidence.
-The tests cover clean, minor, moderate, severe, critical, and mixed results.
-Manual runs can send a single test message to Slack. Select `failure` to test the alert for an invalid inventory.
+In the DriftCTL repository, open [Drift monitor (offline)](https://github.com/heyohjayy/DriftCTL/actions/workflows/drift-monitor.yml).
+Pull requests that match the [workflow paths](../.github/workflows/drift-monitor.yml) run six samples. They cover clean, minor, moderate, severe, critical and mixed results.
+Open a successful run to download the reports and audit logs.
+
+To test one sample, select **Run workflow** on `main`. You can enable Slack for that run.
+Select `failure` to test the alert for an invalid inventory. This sample deliberately fails the run.
+See the [GitHub Actions guide](GITHUB_ACTIONS.md#6-compare-your-results-with-the-screenshots) for screenshots and instructions for your own repository.
+
 The monitor rejects incomplete or inconsistent evidence.
 You can stop after this test. The live lab below requires separate AWS access.
 
@@ -79,7 +84,7 @@ curl -fsSL https://apt.releases.hashicorp.com/gpg | sudo gpg --dearmor -o /usr/s
 ```
 
 ```bash
-echo "deb [signed-by=/usr/share/keyrings/hashicorp-archive-keyring.gpg] https://apt.releases.hashicorp.com $(. /etc/os-release && echo \"$VERSION_CODENAME\") main" | sudo tee /etc/apt/sources.list.d/hashicorp.list
+echo "deb [signed-by=/usr/share/keyrings/hashicorp-archive-keyring.gpg] https://apt.releases.hashicorp.com $(. /etc/os-release && echo "$VERSION_CODENAME") main" | sudo tee /etc/apt/sources.list.d/hashicorp.list
 ```
 
 ```bash

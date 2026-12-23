@@ -107,7 +107,7 @@ jobs:
     needs: monitor
     if: >-
       ${{ !cancelled() && github.event_name == 'workflow_dispatch' && inputs.send_slack &&
-          (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feat/sprint4-slack-integration') &&
+          github.ref == 'refs/heads/main' &&
           (needs.monitor.result == 'failure' ||
            (needs.monitor.result == 'success' && (inputs.scenario != 'clean' || inputs.notify_clean))) }}
     runs-on: ubuntu-latest

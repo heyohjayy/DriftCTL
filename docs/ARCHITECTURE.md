@@ -144,12 +144,17 @@ If a scan or evidence check fails, the monitor writes a failure preview and fail
 The monitor reads each finding from the audit log and keeps its original report ID.
 It sorts findings by severity and uses the highest severity in the heading.
 Clean scans produce no preview unless the operator selects the manual confirmation option.
-The [workflow](GITHUB_ACTIONS.md) stores the evidence in GitHub and compares the download with the original files.
+The [project workflow](../.github/workflows/drift-monitor.yml) stores the evidence in GitHub and compares the download with the original files.
 If the first download fails, the workflow waits ten seconds and retries once with the ID from the upload.
 The retry uses a separate folder so that partial files cannot affect the comparison.
-Pull requests run six samples without access to the Slack environment. Manual runs select one sample.
+Pull requests that match the workflow paths run six samples without access to the Slack environment.
+Manual runs select one sample. Only manual runs on `main` can send Slack messages, and the operator must enable delivery.
 
-The separate [Slack sender](../scripts/slack_notify.py) runs only after an operator enables delivery on an allowed branch.
+The [example workflow](../examples/drift-monitor.yml) lets other repositories run the same samples on demand.
+Its [optional six-hour schedule](GITHUB_ACTIONS.md#5-run-the-sample-every-six-hours-optional) runs the clean sample.
+Slack delivery requires the default branch. For scheduled messages, set the repository variable `DRIFTCTL_SAMPLE_SLACK` to `true`.
+
+Both workflows use a separate [Slack sender](../scripts/slack_notify.py).
 The `slack-notifications` environment supplies the webhook to the delivery step. The test and scan steps never receive it.
 The sender uses the validated preview and the artifact ID to build one message. Each finding has its own section.
 On failure, it links only to the run and preserves the failed job status.

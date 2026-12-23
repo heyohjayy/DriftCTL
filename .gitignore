@@ -43,3 +43,6 @@ reports/*.md
 .idea/
 .DS_Store
 Thumbs.db
+
+# Local maintainer documentation
+/.private-docs/

@@ -201,8 +201,7 @@ No Terraform project yet? In [Choose Your First Scan](docs/USAGE.md#6-choose-you
 - [Controlled validation lab](docs/VALIDATION.md): the project's own non-production test infrastructure, deliberate drift scenarios, evidence screenshots, remediation, and cleanup record.
 - [Terraform infrastructure](infra/terraform/README.md): the version-controlled non-production infrastructure reference used for this project's controlled live validation.
 - [Read-only IAM policy](infra/iam/driftctl-read-only-policy.json): the least-privilege AWS inspection policy used by the live-scan workflow. The usage guide explains how to apply it safely.
-- [Changelog](CHANGELOG.md): release history and the current release's known boundaries.
-- [Publishing guide](docs/PUBLISHING.md): maintainer-only PyPI trusted-publishing and release procedure.
+- [Changelog](docs/CHANGELOG.md) lists new features, fixes and release dates.
 - [License](LICENSE): GNU Affero General Public License v3.0 permissions, conditions, and limitations. Modified versions offered to users over a network must provide their corresponding source code under the same license.
 - [Copyright notice](NOTICE): ownership, license reference, redistribution, third-party-material, and warranty notices for DriftCTL.
 - [Evidence index](docs/screenshots/README.md): screenshots from the offline and controlled live-validation demonstrations.

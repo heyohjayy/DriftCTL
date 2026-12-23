@@ -209,5 +209,6 @@ def test_workflow_keeps_secret_out_of_scan_job_and_pull_requests():
     assert "inputs.scenario != 'clean' || inputs.notify_clean" in notify
     assert "needs.monitor.result == 'failure'" in notify
     assert "environment: slack-notifications" in notify
-    assert "github.ref == 'refs/heads/main'" in notify
+    assert "github.ref == 'refs/heads/main' &&" in notify
+    assert notify.count("github.ref") == 1
     assert "SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}" in notify
