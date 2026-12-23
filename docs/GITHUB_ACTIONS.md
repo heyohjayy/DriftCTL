@@ -44,11 +44,16 @@ You need write access to the repository. Start with a preview.
 
 1. Open Actions and select Drift monitor (offline).
 2. Select Run workflow and choose the branch with the Slack changes.
-3. Choose `mixed` and leave both boxes clear.
-4. Select Run workflow. Open the summary and compare the findings with the table below.
-5. After you confirm the destination channel, repeat the run with Send this test notification to Slack selected.
-6. In Slack, find one message with three findings. Open both links in the message.
-7. Repeat with each scenario. For `clean`, test both settings of Include a confirmation when the scan is clean.
+3. Choose `clean` and leave both boxes clear.
+4. Select Run workflow. Open the summary and look for `Clean (exit 0)` and `No alert`.
+5. Confirm the Slack destination. Repeat with Send this test notification to Slack selected.
+6. Leave the clean confirmation off for this run. Make sure that GitHub skips the `notify` job.
+7. Repeat with both boxes selected. Open the Slack channel and look for one green confirmation.
+
+![Slack confirms one expected resource, one live resource and zero findings.](screenshots/31-sprint4a2-slack-clean-confirmation.png)
+
+For each remaining scenario, start a new run. Select Send this test notification to Slack and clear the clean confirmation box.
+The clean setting only affects scans with zero findings.
 
 If the form lacks the new inputs, use the [GitHub CLI](https://cli.github.com/manual/gh_workflow_run) after the branch reaches GitHub.
 This example runs a preview on the test branch. It keeps Slack delivery off.
@@ -61,7 +66,7 @@ The delivery job accepts manual runs from the two allowed branches only. It skip
 Each Slack message starts with `Test`. A successful scan includes links to the evidence ZIP and the workflow run.
 The failure test sends only the run link. It deliberately fails the scan job even when Slack accepts the message.
 
-## Read the notification previews
+## Compare the Slack alerts
 
 | Scenario | What changed | Expected preview |
 | --- | --- | --- |
@@ -73,9 +78,32 @@ The failure test sends only the run link. It deliberately fails the scan job eve
 | `mixed` | Public SSH, an extra group, and a changed tag | One critical preview with all three findings |
 | `failure` (manual only) | Invalid inventory file | Scan failed, investigation required |
 
-Each preview shows the resource, change, expected and current values, and recommended action.
+Each drift alert shows the resource, change, expected and current values, and recommended action.
 The engineer decides what to change. DriftCTL never applies the recommendation.
 
+<details>
+<summary>Compare the minor and moderate alerts</summary>
+
+Run `minor`, then `moderate`. Look for the change to the Owner tag in the first message.
+The second message shows the new rule for TCP port 443.
+
+![Slack shows a minor ownership change and a moderate inbound rule change.](screenshots/32-sprint4a2-slack-minor-moderate-drift.png)
+
+</details>
+
+<details>
+<summary>Compare the severe and critical alerts</summary>
+
+Run `severe`, then `critical`. The first message identifies the missing security group.
+The second message shows SSH access from any IPv4 address. Use its download link in the next section.
+
+![Slack shows a missing security group and public SSH access in two separate scans.](screenshots/33-sprint4a2-slack-severe-critical-drift.png)
+
+</details>
+
+### Check multiple findings in one message
+
+Run `mixed`. Expect one critical alert with three findings.
 For the mixed scan, look for these entries in order.
 
 1. `DRIFT-0002` shows critical drift on `public-ssh`.
@@ -89,12 +117,17 @@ The preview keeps the report IDs so that you can find each entry in the report.
 An artifact is a ZIP file that GitHub stores for the run.
 The workflow downloads the artifact and compares every file with the original before it adds the download link.
 
-1. In the run summary, select Download verified reports and audit logs.
+1. In the critical Slack alert, select Download report and audit log. You can also download the ZIP from the run summary.
 2. Extract the ZIP file.
 3. Open the folder for your scenario.
-4. For `clean`, make sure that `report.md` says `No drift detected.`.
+4. Open `critical/report.md`. Find `DRIFT-0001` and compare the inbound rule with the Slack message.
 5. Compare the report scan ID with `scan_id` on the first line of `events.jsonl`.
-6. For a pull request, repeat the ID comparison in the other five folders.
+6. Read the remediation plan. Select View workflow run in Slack to return to the same run.
+
+![The critical report shows port 22 open to any IPv4 address and lists the steps for review.](screenshots/34-sprint4a2-critical-drift-report.png)
+
+For a clean scan, look for `No drift detected.` in `clean/report.md`.
+For a pull request, compare the scan IDs in all six folders.
 
 Each folder contains a Markdown report and a JSONL audit log.
 Each line of the log records one event. The monitor checks the links between events for each scan.
@@ -105,14 +138,19 @@ GitHub keeps the artifact for seven days.
 A clean scan returns exit code `0`. A scan with drift returns `2` when the evidence confirms the findings.
 Both outcomes can pass the workflow. A scan error returns `1`. Invalid arguments can also return `2` without valid evidence.
 
-If the scan or evidence check fails, the monitor job fails. The notification job can still report the failure.
-If a test or artifact step fails, Slack reports a workflow failure. The scan result alone cannot confirm a successful run.
+Run `failure` last with Slack delivery enabled. This test supplies invalid data on purpose.
+Expect a red `monitor` job, a green `notify` job and a `SCAN FAILED` alert with only the run link.
+
+A `WORKFLOW FAILED` alert means a step outside the scan failed. Open the run and locate the first failed step.
+If the initial download fails, the workflow waits ten seconds and retries once by artifact ID.
+It compares the downloaded files with the originals before it sends the findings.
 
 | Symptom | Next step |
 | --- | --- |
 | No scan summary | Open the first failed step. If the tests failed, fix them before you repeat the scan. |
 | Scan failed or the evidence does not match | Open the scan step and read the error for that sample. Treat the result as unknown. |
 | No download link | Inspect the upload, download, and comparison steps. The link appears only after all three succeed. |
+| GitHub cannot find the artifact after upload | Check the retry step and the Artifacts section of the run. If the retry fails, open the upload log and compare the artifact ID. |
 | The link expired | Start a new run to create fresh evidence. |
 | Slack job skipped | Check the event, branch, delivery option, and clean confirmation setting. Pull requests never send messages. |
 | Missing or invalid webhook | Check the environment name and secret. Use the incoming webhook for the test channel. |

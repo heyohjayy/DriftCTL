@@ -44,6 +44,7 @@ jobs:
       preview: ${{ steps.scan.outputs.preview }}
       scan_outcome: ${{ steps.scan.outcome }}
       artifact_id: ${{ steps.evidence.outputs.artifact-id }}
+      evidence_outcome: ${{ steps.compare.outcome }}
     env:
       AWS_EC2_METADATA_DISABLED: "true"
     steps:
@@ -72,15 +73,33 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - name: Download the uploaded evidence
+        id: download
+        continue-on-error: true
         uses: actions/download-artifact@v4
         with:
           name: driftctl-offline-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/downloaded
+      - name: Wait for GitHub to list the new artifact
+        if: steps.download.outcome == 'failure'
+        run: sleep 10
+      - name: Retry the download by artifact ID in a fresh directory
+        if: steps.download.outcome == 'failure'
+        uses: actions/download-artifact@v4
+        with:
+          artifact-ids: ${{ steps.evidence.outputs.artifact-id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/downloaded-retry
       - name: Compare downloaded files with scan output
+        id: compare
         env:
           ARTIFACT_URL: ${{ steps.evidence.outputs.artifact-url }}
+          DOWNLOAD_OUTCOME: ${{ steps.download.outcome }}
         run: |
-          diff -r "$RUNNER_TEMP/evidence" "$RUNNER_TEMP/downloaded"
+          downloaded="$RUNNER_TEMP/downloaded"
+          if [ "$DOWNLOAD_OUTCOME" = failure ]; then
+            downloaded="$RUNNER_TEMP/downloaded-retry"
+          fi
+          diff -r "$RUNNER_TEMP/evidence" "$downloaded"
           run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           echo "[Download verified reports and audit logs]($ARTIFACT_URL) | [View workflow run]($run_url)" >> "$GITHUB_STEP_SUMMARY"
 
@@ -105,6 +124,7 @@ jobs:
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
           MONITOR_RESULT: ${{ needs.monitor.result }}
           SCAN_OUTCOME: ${{ needs.monitor.outputs.scan_outcome }}
+          EVIDENCE_OUTCOME: ${{ needs.monitor.outputs.evidence_outcome }}
           PREVIEW_JSON: ${{ needs.monitor.outputs.preview }}
           ARTIFACT_ID: ${{ needs.monitor.outputs.artifact_id }}
           SCENARIO: ${{ inputs.scenario }}

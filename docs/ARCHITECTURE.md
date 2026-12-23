@@ -145,6 +145,8 @@ The monitor reads each finding from the audit log and keeps its original report 
 It sorts findings by severity and uses the highest severity in the heading.
 Clean scans produce no preview unless the operator selects the manual confirmation option.
 The [workflow](GITHUB_ACTIONS.md) stores the evidence in GitHub and compares the download with the original files.
+If the first download fails, the workflow waits ten seconds and retries once with the ID from the upload.
+The retry uses a separate folder so that partial files cannot affect the comparison.
 Pull requests run six samples without access to the Slack environment. Manual runs select one sample.
 
 The separate [Slack sender](../scripts/slack_notify.py) runs only after an operator enables delivery on an allowed branch.

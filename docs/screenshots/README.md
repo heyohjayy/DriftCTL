@@ -184,3 +184,27 @@ This visual index contains the sanitized evidence captured while validating Drif
 
 `30-sprint3c3-eks-clean-after-remediation.png`
 ![30-sprint3c3-eks-clean-after-remediation](30-sprint3c3-eks-clean-after-remediation.png)
+
+## Sprint 4A.2 - GitHub Actions and Slack
+
+The [GitHub Actions walkthrough](../GITHUB_ACTIONS.md#test-one-scenario-manually) uses sample inventories and a real Slack channel.
+
+### 31 - Clean Scan Confirmation in Slack
+
+`31-sprint4a2-slack-clean-confirmation.png`
+![Slack confirms one expected resource, one live resource and zero findings.](31-sprint4a2-slack-clean-confirmation.png)
+
+### 32 - Minor and Moderate Drift in Slack
+
+`32-sprint4a2-slack-minor-moderate-drift.png`
+![Slack shows a minor ownership change and a moderate inbound rule change.](32-sprint4a2-slack-minor-moderate-drift.png)
+
+### 33 - Severe and Critical Drift in Slack
+
+`33-sprint4a2-slack-severe-critical-drift.png`
+![Slack shows a missing security group and public SSH access in two separate scans.](33-sprint4a2-slack-severe-critical-drift.png)
+
+### 34 - Critical Drift Report and Remediation Plan
+
+`34-sprint4a2-critical-drift-report.png`
+![The critical report shows port 22 open to any IPv4 address and lists the steps for review.](34-sprint4a2-critical-drift-report.png)

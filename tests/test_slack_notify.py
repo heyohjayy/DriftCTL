@@ -136,14 +136,22 @@ def test_failed_scan_never_links_to_evidence(tmp_path, output, delivery, connect
     assert RUN in str(payload) and "/artifacts/" not in str(payload)
 
 
-@pytest.mark.parametrize("outcome", ["skipped", "success", ""])
-def test_failed_workflow_does_not_report_drift(delivery, connection, monkeypatch, outcome):
+@pytest.mark.parametrize(("outcome", "evidence"), [
+    ("skipped", "skipped"), ("success", "skipped"), ("success", "failure"), ("", ""),
+])
+def test_failed_workflow_does_not_report_drift(delivery, connection, monkeypatch, outcome, evidence):
     monkeypatch.setenv("MONITOR_RESULT", "failure")
     monkeypatch.setenv("SCAN_OUTCOME", outcome)
+    monkeypatch.setenv("EVIDENCE_OUTCOME", evidence)
     assert slack.main() == 0
     payload = json.loads(connection.return_value.request.call_args.args[2])
     assert "WORKFLOW FAILED" in payload["text"]
     assert "/artifacts/" not in str(payload)
+    if outcome == "success":
+        assert "The scan completed" in str(payload)
+        assert "report and audit log" in str(payload)
+    else:
+        assert "The scan completed" not in str(payload)
 
 
 @pytest.mark.parametrize(("key", "value"), [

@@ -29,6 +29,9 @@ def build_payload(env: Mapping[str, str]) -> dict:
         else:
             title = "⚠️ DriftCTL | WORKFLOW FAILED"
             detail = "The workflow failed outside the scan. Open the run to find the failed step."
+            if env.get("SCAN_OUTCOME") == "success" and env.get("EVIDENCE_OUTCOME") != "success":
+                detail = ("The scan completed, but GitHub could not verify the report and audit log. "
+                          "Review the upload, download, and comparison steps.")
         detail = "Environment: Offline validation\n" + detail
     elif env["MONITOR_RESULT"] == "success":
         artifact_id = env.get("ARTIFACT_ID", "")
