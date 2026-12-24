@@ -1,11 +1,11 @@
 # Run DriftCTL with GitHub Actions
 
-Use the sample workflow to try DriftCTL without AWS, or prepare your own infrastructure for live monitoring. You can skip the sample if you already use Terraform.
+Choose the sample workflow to try DriftCTL without AWS. If you already manage AWS resources with Terraform, go straight to section 2.
 
 | Goal | Where to start |
 | --- | --- |
 | Try a scan and see a Slack alert without AWS | [Run a dry scan with sample data](#1-run-a-dry-scan-with-github-actions) |
-| Prepare to monitor your own Terraform-managed resources | [Set up live AWS monitoring](#2-monitor-live-aws-infrastructure-every-six-hours). Remote state setup is available. The live workflow is still in development. |
+| Prepare to monitor your own Terraform-managed resources | [Set up live AWS monitoring](#2-monitor-live-aws-infrastructure-every-six-hours). You can set up remote state and [GitHub access to AWS](#step-3-configure-github-authentication-with-aws). The live workflow is still in development. |
 | Find out why a run failed or a message did not arrive | [Troubleshooting](#3-troubleshooting) |
 
 ## 1. Run a dry scan with GitHub Actions
@@ -37,16 +37,16 @@ You can follow the browser steps without installing anything on your computer. Y
 
 Copy only the workflow file into your repository. When you start a run, GitHub creates a temporary computer called a runner. The `actions/checkout` step copies DriftCTL, its scripts, tests and sample files to the runner. The workflow installs DriftCTL, runs the tests and scans your chosen sample.
 
-1. Open the [standalone workflow file](../examples/drift-monitor.yml) in the DriftCTL repository. Review the instructions before you copy them.
-2. Select the copy icon beside **Raw** to copy the entire file.
-3. Open **your own repository** on GitHub. Select **Code** â†’ **Add file** â†’ **Create new file**.
-4. In **Name your file**, enter `.github/workflows/drift-monitor.yml`. GitHub uses the slashes to create any missing folders. If that file already exists, use `.github/workflows/driftctl-sample.yml` to keep your existing workflow.
-5. Paste the entire file into the editor. Leave the schedule off and keep both DriftCTL source settings unchanged.
+1. Open the [standalone workflow file](../examples/drift-monitor.yml) in the DriftCTL repository.
+2. Review the file and select the copy icon beside **Raw**.
+3. In your own GitHub repository, select **Code** → **Add file** → **Create new file**.
+4. In **Name your file**, enter `.github/workflows/drift-monitor.yml`. If that file exists, use `.github/workflows/driftctl-sample.yml` instead.
+5. Paste the entire file into the editor. Use the two examples below to review the schedule and source settings before you save.
 
    <details>
-   <summary>Which two lines keep the schedule off?</summary>
+   <summary>Keep the schedule off for the first scan</summary>
 
-   Find these lines just above `permissions:`. The example already includes both `#` symbols.
+   Find the two lines above `permissions:` in the workflow. Leave both `#` symbols in place, as shown below.
 
    ```yaml
      # schedule:
@@ -58,9 +58,9 @@ Copy only the workflow file into your repository. When you start a run, GitHub c
    </details>
 
    <details>
-   <summary>Which repository and ref lines do I keep?</summary>
+   <summary>Keep both copies of the DriftCTL source settings</summary>
 
-   Search the file for `actions/checkout@v7`. These two lines appear under `with:` in both the `monitor` and `notify` jobs.
+   Find both `actions/checkout@v7` steps. In each step, compare the lines under `with:` with the example below.
 
    ```yaml
              repository: heyohjayy/DriftCTL
@@ -73,38 +73,46 @@ Copy only the workflow file into your repository. When you start a run, GitHub c
 
    </details>
 
-6. Select **Commit changes**. If your team uses pull requests, merge the change into your default branch before continuing.
+6. Select **Commit changes**. If your team uses pull requests, merge the change into your default branch.
+7. Open **Actions** in your repository. Look for **DriftCTL sample scan** in the sidebar.
 
 ### Step 2. Run your first scan
 
-1. In your repository, open **Actions** â†’ **DriftCTL sample scan**.
-2. Select **Run workflow**. Choose your default branch.
+1. In your repository, open **Actions** → **DriftCTL sample scan**.
+2. Select **Run workflow** and choose your default branch.
 3. Choose `clean`. Leave both Slack boxes clear.
-4. Select **Run workflow** again. Open the new run and select **Summary**.
-5. Find `Clean (exit 0)` and `No alert.` The `monitor` job passes and GitHub skips `notify`.
-6. Select **Download verified reports and audit logs**. Extract the ZIP and open `clean/report.md`.
-7. Look for `No drift detected.` Open `clean/events.jsonl` and match its first `scan_id` to the report.
+4. Select **Run workflow** again to start the scan.
+5. Open the new run and select **Summary**.
 
-To see a finding without Slack, repeat the run with `mixed`. GitHub displays the alert preview in the summary.
+Look for `Clean (exit 0)` and `No alert.` The `monitor` job passes. GitHub skips `notify` because you left Slack delivery off.
+
+Select **Download verified reports and audit logs** in the summary. Extract the ZIP and compare the two files.
+
+| File | What to look for |
+| --- | --- |
+| `clean/report.md` | Find `No drift detected.` and the scan ID. |
+| `clean/events.jsonl` | Match the first `scan_id` to the ID in the report. Each line records one event. |
+
+To preview drift without Slack, repeat the run with `mixed`. Look for three findings in the GitHub summary.
 
 <details>
 <summary>Run the mixed sample from a terminal with GitHub CLI</summary>
 
 If you use the browser steps above, skip this section. To use the terminal, install GitHub CLI if needed. Open a terminal in your local copy of the repository where you added the workflow.
 
-If you have not signed in to GitHub CLI, run this command and follow the prompts.
+If you need to sign in, run the command below and follow the prompts.
 
 ```shell
 gh auth login
 ```
 
-Run the next command to start the mixed sample. If you chose `driftctl-sample.yml` in step 1, replace `drift-monitor.yml` with that filename.
+Wait for GitHub CLI to confirm your account. If you chose `driftctl-sample.yml` in step 1, replace `drift-monitor.yml` with that filename. Run the command below to start the mixed sample.
 
 ```shell
 gh workflow run drift-monitor.yml -f scenario=mixed -f send_slack=false -f notify_clean=false
 ```
 
-The scan runs on your default branch and sends no Slack message. Open **Actions** in your repository to see the result.
+Open **Actions** → **DriftCTL sample scan** and select the latest run on your default branch. Look for a critical alert preview in **Summary**. GitHub skips the Slack job.
 
 </details>
 
@@ -115,10 +123,15 @@ If you want Slack alerts, complete these three steps once. Otherwise, skip to [t
 <details>
 <summary>3a. Create a private Slack channel</summary>
 
-1. Open Slack on your computer. Select **+** in the sidebar, then **Channel**.
+If you already use a private channel, join it and continue to step 3b.
+
+1. In Slack, select **+** in the sidebar, then **Channel**.
 2. If Slack offers templates, select **Blank channel**.
-3. Enter a name such as `drift-alerts`. Choose **Private** and select **Create**.
-4. Invite the people who need the alerts. If you use an existing private channel, join it before continuing.
+3. Enter a name such as `drift-alerts`.
+4. Choose **Private** and select **Create**.
+5. Invite the people who need the alerts.
+
+Make sure that the channel appears under **Channels** with a lock icon.
 
 If you cannot create a channel, ask your workspace owner for help. See [Slack's channel instructions](https://slack.com/help/articles/201402297-Create-a-channel).
 
@@ -129,28 +142,37 @@ If you cannot create a channel, ask your workspace owner for help. See [Slack's 
 
 A webhook is a secret URL that lets the app post to one channel. Keep it out of code, screenshots and logs.
 
-1. Open [Your Apps](https://api.slack.com/apps) and sign in to your workspace.
-2. Select **Create New App** â†’ **Pick features** â†’ **Continue**. If Slack shows **From scratch**, select that option.
-3. Name the app `DriftCTL`. Select the workspace that contains your channel, then select **Create App**.
-4. In the app settings, open **Incoming Webhooks**. Turn on **Activate Incoming Webhooks**.
-5. Select **Add New Webhook to Workspace**. Choose your private channel and authorize the app.
-6. Under **Webhook URLs for Your Workspace**, copy the URL for that channel. Paste it only into the secret in step 3c.
+If you already have an app, open it and start at item 4.
 
-If you already have an app, open it and start at item 4. If Slack requires approval, ask your workspace administrator to approve the app. See [Slack's webhook guide](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/).
+1. Open [Your Apps](https://api.slack.com/apps) and sign in to your workspace.
+2. Select **Create New App** → **Pick features** → **Continue**. If Slack shows **From scratch**, select that option.
+3. Name the app `DriftCTL`. Choose the workspace that contains your channel and select **Create App**.
+4. Open **Incoming Webhooks** in the app settings.
+5. Turn on **Activate Incoming Webhooks**.
+6. Select **Add New Webhook to Workspace**.
+7. Choose your private channel and authorize the app.
+8. Under **Webhook URLs for Your Workspace**, find your channel and copy its URL.
+
+Paste the URL only into the GitHub secret in step 3c.
+
+If Slack requires approval, ask your workspace administrator to approve the app. See [Slack's webhook guide](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/).
 
 </details>
 
 <details>
 <summary>3c. Store the webhook in your GitHub repository</summary>
 
-1. Open your repository on GitHub. Select **Settings** â†’ **Environments** â†’ **New environment**.
-2. Enter `slack-notifications` and select **Configure environment**. If the environment already exists, open it.
+1. In your repository, open **Settings** → **Environments**.
+2. Open `slack-notifications`. If it is missing, select **New environment**, enter that name and select **Configure environment**.
 3. Under **Deployment branches and tags**, choose **Selected branches and tags**.
-4. Select **Add deployment branch or tag rule**. Choose **Branch** and enter your exact default branch name, for example `main`.
-5. Save the rule. Keep access limited to that branch.
-6. Under **Environment secrets**, select **Add environment secret**.
-7. Enter `SLACK_WEBHOOK_URL` as the name. Paste the webhook URL into the value field and select **Add secret**.
-8. Make sure that GitHub lists the secret name under `slack-notifications`.
+4. Select **Add deployment branch or tag rule**.
+5. Choose **Branch** and enter your exact default branch name, for example `main`.
+6. Save the rule. Keep access limited to that branch.
+7. Under **Environment secrets**, select **Add environment secret**.
+8. Enter `SLACK_WEBHOOK_URL` as the name.
+9. Paste the webhook URL from step 3b into the value field and select **Add secret**.
+
+Make sure that GitHub lists `SLACK_WEBHOOK_URL` under **Environment secrets** for `slack-notifications`.
 
 Only the delivery job uses this secret. If **Environments** is missing, ask an administrator to check your [GitHub plan and permissions](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments). You can still use the GitHub preview without Slack.
 
@@ -158,20 +180,31 @@ Only the delivery job uses this secret. If **Environments** is missing, ask an a
 
 ### Step 4. Send test notifications
 
-1. Return to **Actions** and open the workflow from step 2.
-2. Select **Run workflow** on your default branch. Choose `mixed`.
-3. Select **Send this test notification to Slack**. Leave **Include a confirmation when the scan is clean** clear.
-4. Start the run. Make sure that both `monitor` and `notify` pass.
-5. Open your Slack channel. Look for one message with `Test` and `CRITICAL DRIFT DETECTED` in the heading.
-6. Select **Download report and audit log**. Compare the three findings with `mixed/report.md`.
+1. Open **Actions** → **DriftCTL sample scan** → **Run workflow**.
+2. Choose your default branch and the `mixed` scenario.
+3. Select **Send this test notification to Slack**.
+4. Leave **Include a confirmation when the scan is clean** clear.
+5. Select **Run workflow** to start the test.
+6. Open the run summary. Make sure that `monitor` and `notify` both pass.
+7. Open the private Slack channel you chose in step 3b.
 
-For a green confirmation, choose `clean` and select both boxes. For drift alerts, only the first box is necessary. Each manual run sends at most one message.
+Look for one message with `Test` and `CRITICAL DRIFT DETECTED` in the heading. DriftCTL lists all three findings in order of severity.
+
+![One Slack message lists critical, moderate and minor drift in order of severity.](screenshots/35-sprint4a2-slack-mixed-severity-drift.png)
+
+Select **Download report and audit log** in Slack. Extract the ZIP and match these IDs to `mixed/report.md`.
+
+| Finding | Severity | Resource |
+| --- | --- | --- |
+| `DRIFT-0002` | Critical | `public-ssh` |
+| `DRIFT-0001` | Moderate | `extra-group` |
+| `DRIFT-0003` | Minor | `monitor` |
 
 <a name="6-compare-your-results-with-the-screenshots"></a>
 
 ### Step 5. Compare your results with the screenshots
 
-These screenshots show sample runs in the DriftCTL Slack channel. Expand any example to see what the message contains. You can skip the extra runs.
+Choose any scenario below. To send another notification, repeat [step 4](#step-4-send-test-notifications) with that scenario. For `clean`, select both Slack boxes. If you only want the GitHub summary, leave both boxes clear.
 
 | Scenario | What changed | Result |
 | --- | --- | --- |
@@ -187,64 +220,59 @@ Each drift alert shows the resource, change, expected and current values, and re
 The engineer decides what to change. DriftCTL never applies the recommendation.
 
 <details>
-<summary>Clean scan with both Slack options selected</summary>
+<summary>Send a clean scan confirmation</summary>
 
-Look for one expected resource, one live resource and zero findings. The message links to the report and the workflow run.
+Choose `clean`, select both Slack boxes and start the run. Open your channel and look for one expected resource, one live resource and zero findings.
 
 ![Slack confirms one expected resource, one live resource and zero findings.](screenshots/31-sprint4a2-slack-clean-confirmation.png)
 
 </details>
 
 <details>
-<summary>Compare the minor and moderate alerts</summary>
+<summary>Compare minor and moderate alerts</summary>
 
-Run `minor`, then `moderate`. Look for the change to the Owner tag in the first message.
-The second message shows the new rule for TCP port 443.
+Run `minor` with Slack delivery on. Look for the change to the Owner tag from `platform` to `operations`.
+Run `moderate` next. Look for the rule that allows TCP port 443 from `10.0.0.0/8`.
 
 ![Slack shows a minor ownership change and a moderate inbound rule change.](screenshots/32-sprint4a2-slack-minor-moderate-drift.png)
 
 </details>
 
 <details>
-<summary>Compare the severe and critical alerts</summary>
+<summary>Compare severe and critical alerts</summary>
 
-Run `severe`, then `critical`. The first message identifies the missing security group.
-The second message shows SSH access from any IPv4 address. Use its download link to open the critical report below.
+Run `severe` with Slack delivery on. Look for the missing security group.
+Run `critical` next. Look for SSH access from any IPv4 address on port 22.
 
 ![Slack shows a missing security group and public SSH access in two separate scans.](screenshots/33-sprint4a2-slack-severe-critical-drift.png)
 
 </details>
 
-#### Check multiple findings in one message
-
-Run `mixed`. DriftCTL uses the highest severity for the heading and lists all three findings in one message.
-
-1. `DRIFT-0002` shows critical drift on `public-ssh`.
-2. `DRIFT-0001` shows moderate drift on `extra-group`.
-3. `DRIFT-0003` shows minor drift on `monitor`.
-
-![One Slack message lists critical, moderate and minor drift in order of severity.](screenshots/35-sprint4a2-slack-mixed-severity-drift.png)
-
-Select **Download report and audit log**. Match the three IDs in Slack to the entries in `mixed/report.md`.
-The IDs stay the same when DriftCTL sorts the findings.
-
 #### Read the report and audit log
 
-1. Run `critical` and download the ZIP from the summary or the Slack alert.
-2. Extract the ZIP. Open `critical/report.md` and find `DRIFT-0001`.
-3. Compare the expected and current rules. The sample allows SSH from any IPv4 address on port 22.
-4. Read the recommended action and the approval requirement. DriftCTL leaves the decision to you.
-5. Open `critical/events.jsonl`. Match the first `scan_id` to the report. Each line records one event.
+1. Open your `critical` run. If you skipped it, start one from [step 2](#step-2-run-your-first-scan) with `critical` selected.
+2. Download the ZIP from the summary or the Slack alert.
+3. Extract the ZIP and open `critical/report.md`.
+4. Find `DRIFT-0001`. Compare the expected and current rules for port 22.
+5. Read the recommended action and the approval requirement.
+
+Look for one critical finding under **Networking** and a **Remediation Plan** below it.
 
 ![The critical report shows port 22 open to any IPv4 address and lists the steps for review.](screenshots/34-sprint4a2-critical-drift-report.png)
+
+Open `critical/events.jsonl`. Match the first `scan_id` to the scan ID at the top of the report.
 
 GitHub stores the ZIP as a downloadable file called an artifact. The workflow requests seven days of storage. It compares the downloaded files with the originals before it adds the link to the summary.
 
 #### Recognize an intentional failure
 
-Run `failure` last with Slack delivery enabled. This sample contains invalid data. Expect a red `monitor` job and a green `notify` job. Select **View workflow run** to inspect the error. This test produces no report or audit log.
+Choose `failure` in [step 4](#step-4-send-test-notifications) and run the test with Slack delivery on. This scenario uses invalid data on purpose.
+
+Look for a red `monitor` job and a green `notify` job. In Slack, look for `SCAN FAILED` and a link to the run.
 
 ![Slack reports the intentional scan failure and links to the workflow run.](screenshots/36-sprint4a2-slack-scan-failure.png)
+
+Select **View workflow run** in Slack to inspect the error. This test produces no report or audit log.
 
 <a name="5-run-the-sample-every-six-hours-optional"></a>
 
@@ -255,8 +283,8 @@ Run `failure` last with Slack delivery enabled. This sample contains invalid dat
 > It cannot tell you whether your AWS environment changed.
 
 1. Open the workflow file you added in step 1. Select the pencil icon to edit it.
-2. Find `# schedule:` and the `#   - cron:` line just above `permissions:`. Replace both lines with the block below.
-3. Keep `schedule` aligned with `workflow_dispatch` under the existing `on:` key.
+2. Find the commented lines for `schedule` and `cron` just above `permissions:`.
+3. Replace both lines with the YAML below. Align `schedule` with `workflow_dispatch` under the existing `on:` key.
 
 ```yaml
   schedule:
@@ -264,9 +292,9 @@ Run `failure` last with Slack delivery enabled. This sample contains invalid dat
 ```
 
 4. Save the change to the default branch through your normal review process.
-5. After the next scheduled time, open **Actions** â†’ **DriftCTL sample scan**.
+5. After the next scheduled time, open **Actions** → **DriftCTL sample scan**.
 6. Find a run with the event **Schedule**.
-7. Open the run and download the ZIP as in [step 2](#step-2-run-your-first-scan).
+7. Open **Summary** and look for `Clean (exit 0)`. Download the ZIP as in [step 2](#step-2-run-your-first-scan).
 
 GitHub requests runs at 00:17, 06:17, 12:17 and 18:17 UTC. [Scheduled runs](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule) use the default branch and can start late.
 
@@ -275,10 +303,13 @@ GitHub requests runs at 00:17, 06:17, 12:17 and 18:17 UTC. [Scheduled runs](http
 
 Manual checkboxes apply to one run. Scheduled runs save reports in GitHub and skip Slack by default.
 
-1. Complete step 3 and test delivery in step 4.
-2. In your repository, open **Settings** â†’ **Secrets and variables** â†’ **Actions** â†’ **Variables**.
-3. Select **New repository variable**. Name it `DRIFTCTL_SAMPLE_SLACK` and enter `true` as the value.
-4. Select **Add variable**. Expect a test confirmation or a failure alert on the next scheduled run.
+1. Complete [step 3](#step-3-connect-slack-optional) and test delivery in [step 4](#step-4-send-test-notifications).
+2. In your repository, open **Settings** → **Secrets and variables** → **Actions** → **Variables**.
+3. Select **New repository variable**.
+4. Enter `DRIFTCTL_SAMPLE_SLACK` as the name and `true` as the value.
+5. Select **Add variable**.
+
+After the next scheduled run, look for a [clean test confirmation](#step-5-compare-your-results-with-the-screenshots) or a failure alert in Slack.
 
 Store only `true` or `false` in this variable. Keep the secret URL in the environment from step 3c.
 
@@ -296,7 +327,7 @@ In the DriftCTL repository, use [Drift monitor (offline)](../.github/workflows/d
 ## 2. Monitor live AWS infrastructure every six hours
 
 > [!IMPORTANT]
-> You can prepare remote state now. The live GitHub Actions workflow and its six-hour schedule are still in development.
+> You can configure remote state and GitHub access to AWS now. The live GitHub Actions workflow and its six-hour schedule are still in development.
 > The sample workflow always reads sample files, even if you configure S3 or turn on its schedule.
 
 ### How live monitoring works
@@ -333,20 +364,20 @@ Keep the bucket private. [State can contain passwords and other sensitive values
 | Remote state | Use an existing backend that the runner can reach, or follow the new lab setup below. |
 | [Terraform 1.10 or later](https://github.com/hashicorp/terraform/releases/tag/v1.10.0), AWS CLI v2 with `aws login`, and PowerShell | Use these tools for the S3 lab example on Windows. |
 | AWS administrator and lab operator | For a new lab, the administrator creates the bucket and grants access. The operator runs Terraform in the same account. |
-| GitHub repository with Actions enabled | The planned workflow will run in the repository that contains your Terraform files. |
+| GitHub repository with Actions enabled and GitHub CLI | A repository administrator sets the branch rule and looks up the repository identity in step 3. |
 | Separate read-only AWS role | The live scan will use this role to read state and AWS resources. |
 | Slack app and private channel | Optional. Use these if you want to receive live alerts. |
 
 ### Step 1. Configure remote Terraform state
 
-If you already use a compatible remote backend, keep it. Record the project directory, workspace and state location for the scan. Skip the new lab instructions in steps 1 and 2. See [the remaining live workflow steps](#steps-3-to-9-live-workflow-setup-and-validation).
+If you already use a compatible remote backend, keep it. Record the project directory, workspace and state location for the scan. Skip the new lab instructions in steps 1 and 2. See [how to configure GitHub access to AWS](#step-3-configure-github-authentication-with-aws).
 
 #### Set up private S3 state for a new lab
 
-Use this example only for a new project with no existing state. The example uses Ireland (`eu-west-1`) and an IAM user named `driftctl-lab-admin`.
+Use this example only for a new project with no existing state. The example uses Ireland (`eu-west-1`) and an IAM user named `driftctl-lab-admin`. Before you begin, make sure that the operator has a [working AWS CLI profile](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-sign-in.html) named `driftctl-lab`.
 
-1. Open [Amazon S3 in Ireland](https://eu-west-1.console.aws.amazon.com/s3/home?region=eu-west-1).
-2. Select **General purpose buckets** â†’ **Create bucket**.
+1. As the AWS administrator, open [Amazon S3 in Ireland](https://eu-west-1.console.aws.amazon.com/s3/home?region=eu-west-1).
+2. Select **General purpose buckets** → **Create bucket**.
 3. Use the [bucket settings](https://docs.aws.amazon.com/AmazonS3/latest/userguide/create-bucket-overview.html) below.
 
 | Field | Value |
@@ -369,11 +400,16 @@ Leave the bucket empty. Terraform creates the state file when it needs to save s
 
 ### Step 2. Configure AWS permissions
 
+> [!NOTE]
+> We created this AWS account for testing and plan to close it after the lab.
+> The screenshots show the lab account ID, IAM user ID, bucket name, resource IDs and local Windows paths.
+> Use your own values when you follow the steps.
+
 #### Give the lab operator access
 
 This policy allows Terraform to list names in one dedicated bucket and read or write one state file. It allows deletion only for the temporary lock file. Use this policy for the operator only. The planned GitHub scan uses a separate read-only role. See [Terraform S3 permissions](https://developer.hashicorp.com/terraform/language/backend/s3#permissions-required).
 
-1. In [IAM](https://console.aws.amazon.com/iam/), select **Policies** â†’ **Create policy** â†’ **JSON**.
+1. In [IAM](https://console.aws.amazon.com/iam/), select **Policies** → **Create policy** → **JSON** as the administrator.
 2. Replace the editor contents with the policy below.
 3. Replace all three occurrences of `YOUR_BUCKET_NAME` with the name from step 1.
 
@@ -406,32 +442,47 @@ This policy allows Terraform to list names in one dedicated bucket and read or w
 4. Select **Next**.
 5. Name the policy `DriftCTL-Lab-Terraform-State`.
 6. Select **Create policy**.
-7. Open **IAM users** â†’ **driftctl-lab-admin** â†’ **Permissions**.
-8. Select **Add permissions** â†’ **Add permissions** â†’ **Attach policies directly**.
+7. Open **IAM users** → **driftctl-lab-admin** → **Permissions**.
+8. Select **Add permissions** → **Add permissions** → **Attach policies directly**.
 9. Select `DriftCTL-Lab-Terraform-State`.
-10. Select **Next** â†’ **Add permissions**.
+10. Select **Next** → **Add permissions**.
 
-Keep the existing sign-in and network permissions. This example needs no public access or additional bucket policy.
+Look for `1 policy added`. Make sure that `DriftCTL-Lab-Terraform-State` appears under **Permissions policies**. The screenshot shows three policies because the lab user already had two. Your count can differ.
+
+![IAM reports one policy added and shows three policies attached directly to the lab user.](screenshots/37-sprint4a3-iam-policy-attached.png)
 
 #### Connect PowerShell to the lab account
 
-Use the operator's AWS CLI profile, `driftctl-lab`. If the session expired, run `aws login --profile driftctl-lab --region eu-west-1` and select the IAM user.
+Open PowerShell on your computer. Use your lab operator account for the remaining steps. If you need to sign in, run the command below and select `driftctl-lab-admin` in your browser.
 
-The first command creates a separate profile for tools that [use the AWS CLI for temporary credentials](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-sign-in.html). It saves the command that fetches credentials. Run it once. If you already use `driftctl-lab-tf` for another project, choose a new profile name in both lines.
+```powershell
+aws login --profile driftctl-lab --region eu-west-1
+```
+
+Look for a message that identifies `driftctl-lab-admin`. If the message identifies `root`, stop and [sign in with the lab user](#aws-authentication-errors).
+
+Terraform can [request temporary credentials from the AWS CLI](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-sign-in.html). The `driftctl-lab-tf` profile uses your existing `driftctl-lab` session.
+
+If you already use `driftctl-lab-tf` for another project, choose a different name throughout this guide. Run this command once to create the Terraform profile.
 
 ```powershell
 aws configure set credential_process 'aws configure export-credentials --profile driftctl-lab --format process' --profile driftctl-lab-tf
+```
+
+Run these lines together in the same PowerShell window to select the profile and display your AWS identity.
+
+```powershell
 $env:AWS_PROFILE = 'driftctl-lab-tf'
 $env:AWS_REGION = 'eu-west-1'
 $env:AWS_DEFAULT_REGION = 'eu-west-1'
 aws sts get-caller-identity --query Arn --output text
 ```
 
-Make sure that the result contains your account ID and ends in `:user/driftctl-lab-admin`. If the result differs, stop. Do not continue as root.
+Make sure that the AWS identifier (ARN) contains your account ID and ends in `:user/driftctl-lab-admin`. If either value differs, stop. Keep this PowerShell window open for the remaining commands.
 
 #### Configure Terraform in a new directory
 
-Use an empty directory outside the DriftCTL source code. If this path already exists, stop and inspect it before you proceed.
+Run this block in PowerShell to create the development directory and open it. If the directory already exists, stop and inspect it before you proceed.
 
 ```powershell
 $lab = Join-Path $HOME 'Documents\DevOps\driftctl-aws-lab\environments\development'
@@ -440,7 +491,13 @@ New-Item -ItemType Directory -Path $lab -ErrorAction Stop | Out-Null
 Set-Location -LiteralPath $lab
 ```
 
-Create `backend.tf` in that directory. Replace `YOUR_BUCKET_NAME` with the bucket name. Replace `YOUR_ACCOUNT_ID` with the 12-digit account ID from the PowerShell identity command. Keep the quotes.
+Make sure that the prompt ends in `driftctl-aws-lab\environments\development>`.
+
+1. In your editor, create `backend.tf` in the development directory.
+2. Paste the configuration below into the file.
+3. Replace `YOUR_BUCKET_NAME` with the bucket name from step 1.
+4. Replace `YOUR_ACCOUNT_ID` with the 12-digit account ID from the identity command.
+5. Keep the quotes and save the file.
 
 ```hcl
 terraform {
@@ -455,36 +512,332 @@ terraform {
 }
 ```
 
-The key is the path to the state file in S3. The policy covers only the `default` workspace. Keep credentials out of `backend.tf`. Exclude `.terraform/`, `*.tfstate*`, and saved plans from Git.
+The key is the path to the state file in S3. The policy covers only the `default` workspace. Keep credentials out of `backend.tf`. Exclude `.terraform/`, `*.tfstate*` and saved plans from Git.
+
+Run this command in PowerShell to display the file you saved.
+
+```powershell
+Get-Content -LiteralPath .\backend.tf
+```
+
+Compare the bucket name, account ID and region with your lab. Look for `development/terraform.tfstate` and make sure that `encrypt` and `use_lockfile` both show `true`.
+
+The screenshot shows how we copied a prepared file. If you created `backend.tf` above, skip the `Copy-Item` command in the screenshot.
+
+![PowerShell displays the development state key, Ireland region, encryption and lock settings in backend.tf.](screenshots/38-sprint4a3-terraform-s3-backend.png)
 
 #### Test the connection
 
-After the 15-minute wait, run these commands in the same PowerShell window. Replace `YOUR_BUCKET_NAME` first. Stop if a command fails.
+Wait 15 minutes from the time you enabled bucket versioning in step 1. Stop if any command fails.
+
+Replace `YOUR_BUCKET_NAME` with your bucket name. Run this command to count the objects in the new bucket.
 
 ```powershell
 aws s3api list-objects-v2 --bucket YOUR_BUCKET_NAME --no-paginate --query KeyCount --output text
 ```
 
-Expect `0` for the new bucket. If the bucket contains objects, stop and make sure that you selected the correct bucket.
+Look for `0` below `list-objects-v2`. If the bucket contains objects, stop and make sure that you selected the correct bucket.
+
+![PowerShell shows the lab user and a count of zero objects in the new S3 bucket.](screenshots/39-sprint4a3-s3-bucket-access.png)
+
+The screenshot also shows the full identity response for both profiles. The earlier command displays only the ARN.
+
+##### Connect Terraform to S3
+
+In the development directory, run this command to initialize the S3 backend.
 
 ```powershell
 terraform init -input=false
+```
+
+Look for `Successfully configured the backend "s3"!` and `Terraform has been successfully initialized!`. If Terraform asks to migrate state, stop. These steps assume a new lab.
+
+Run this command to display the active workspace.
+
+```powershell
 terraform workspace show
+```
+
+Make sure that Terraform prints `default` before you continue.
+
+Run this command to validate `backend.tf`.
+
+```powershell
 terraform validate
+```
+
+Look for `Success! The configuration is valid.`
+
+Run this command to test state locking before you add any resource definitions.
+
+```powershell
 terraform plan -input=false -lock-timeout=30s
 ```
 
-Expect Terraform to connect to S3, show `default`, accept the configuration, and report no resource changes. If Terraform asks to migrate state, stop. This procedure covers a new lab only.
+Expect `No changes.` The directory contains only `backend.tf`, so Terraform has no resources to create. The state file can still be absent. Do not upload a blank file.
 
-A successful plan tests the lock without creating AWS infrastructure. The state file can still be absent. After your first approved Terraform apply, look for `development/terraform.tfstate` in S3. Do not upload a blank file.
+![Terraform connects to S3, shows the default workspace, validates the configuration and reports no changes.](screenshots/40-sprint4a3-terraform-s3-initialization.png)
 
-### Steps 3 to 9. Live workflow setup and validation
+#### Lab example: a VPC and a security group
 
-The remaining steps describe the planned workflow. The S3 setup ends here. Keep the sample workflow separate.
+Skip this example if your team already has resources in remote state. Continue to [GitHub authentication with AWS](#step-3-configure-github-authentication-with-aws).
+
+Use a test account for this example. Terraform will create a virtual private cloud (VPC) and a closed security group with no attached instances. The operator needs separate permission to create, tag, read and remove those resources. The S3 policy above only grants access to state and its lock.
+
+##### Prepare the network configuration
+
+1. Open the [Terraform network example](../examples/live-usage/driftctl-example-security-group.tf) and review its two resource definitions.
+2. In the development directory, create `main.tf` beside `backend.tf`.
+3. Copy the entire example into `main.tf`.
+4. In the `aws_region` variable, change `default` from `"us-east-1"` to `"eu-west-1"`. The provider uses this value for the network.
+5. Save `main.tf`. Keep `backend.tf` unchanged.
+
+In the same PowerShell window, run this command to install the AWS provider that `main.tf` requires.
+
+```powershell
+terraform init -input=false
+```
+
+Look for `Terraform has been successfully initialized!`. Run the following command to validate both files.
+
+```powershell
+terraform validate
+```
+
+Continue only if Terraform reports `Success! The configuration is valid.`
+
+##### Save and review the network plan
+
+Run this command to preview the changes and save the plan in the development directory.
+
+```powershell
+terraform plan -input=false -lock-timeout=30s -out="driftctl-lab.tfplan"
+```
+
+Look for `aws_vpc.driftctl_example` and `aws_security_group.driftctl_example`. The summary must say `Plan: 2 to add, 0 to change, 0 to destroy.` If the plan includes anything else, stop.
+
+![Terraform plans two additions, no changes and no deletions, then saves the plan.](screenshots/41-sprint4a3-terraform-network-plan.png)
+
+##### Apply the plan and verify the saved state
+
+> [!WARNING]
+> Review the two additions before you continue. [Terraform applies a saved plan without asking for confirmation](https://developer.hashicorp.com/terraform/cli/commands/apply#saved-plan-mode). This creates real AWS resources.
+
+If you approve both additions, run this command to create the lab network.
+
+```powershell
+terraform apply -input=false "driftctl-lab.tfplan"
+```
+
+Look for `Apply complete! Resources: 2 added, 0 changed, 0 destroyed.`
+
+Run these commands to list the resources in Terraform state and display their AWS IDs.
+
+```powershell
+terraform state list
+terraform output
+```
+
+Look for the two resource names from the plan. The VPC ID starts with `vpc-` and the security group ID starts with `sg-`.
+
+Replace `YOUR_BUCKET_NAME` with your bucket name. Run this command to list the saved state file without displaying its contents.
+
+```powershell
+aws s3api list-objects-v2 --bucket YOUR_BUCKET_NAME --prefix development/terraform.tfstate --query "Contents[].{Key:Key,Size:Size,LastModified:LastModified}" --output table
+```
+
+Find `development/terraform.tfstate` in the table. Make sure that its size is greater than zero.
+
+Run this command again to compare the new AWS resources with the Terraform configuration.
+
+```powershell
+terraform plan -input=false -lock-timeout=30s
+```
+
+Look for `Refreshing state` beside both resource names. The final message must say `No changes. Your infrastructure matches the configuration.`
+
+![Terraform creates the VPC and security group. S3 lists development/terraform.tfstate and the next plan reports no changes.](screenshots/42-sprint4a3-terraform-s3-state-baseline.png)
+
+This confirms that Terraform can read the lab resources and their saved state. GitHub Actions still needs its own access test.
+
+### Step 3. Configure GitHub authentication with AWS
+
+[OpenID Connect (OIDC)](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws) lets a GitHub Actions job request temporary AWS credentials. You can keep AWS access keys out of GitHub.
+
+These steps cover the S3 lab in Ireland. The screenshots show our test account. Use your own account, bucket, repository and branch. If you use another backend, ask its administrator for read access to the correct state.
+
+#### 3a. Limit the GitHub environment to one branch
+
+Choose a branch where only trusted contributors can change workflow files. A workflow on that branch can request access to the lab state.
+
+1. In the repository that will run the job, open **Settings** → **Environments** → **New environment**.
+2. Enter `aws-drift-lab` and select **Configure environment**.
+3. Under **Deployment branches and tags**, choose **Selected branches and tags**.
+4. Select **Add deployment branch or tag rule** and choose **Branch**.
+5. Enter the exact branch name without `refs/heads/`. For this lab, we used `feat/sprint4-aws-integration`.
+6. Select **Add rule**.
+
+Make sure that GitHub shows one branch and zero tags. Save the branch name for step 3e.
+
+![GitHub limits aws-drift-lab to one branch and allows no tags.](screenshots/43-sprint4a3-github-environment-branch.png)
+
+#### 3b. Add GitHub as an identity provider in AWS
+
+1. As an AWS administrator, open **IAM** → **Identity providers**.
+2. If `token.actions.githubusercontent.com` already exists, open it. If necessary, ask the administrator to add `sts.amazonaws.com` to its audiences. Continue to step 3c.
+3. For a new provider, select **Add provider** → **OpenID Connect**.
+4. Enter `https://token.actions.githubusercontent.com` in **Provider URL**.
+5. Enter `sts.amazonaws.com` in **Audience**.
+6. Leave **Trusted identity propagation** off. This setup needs no Okta configuration.
+
+Compare the two fields with the screenshot before you save.
+
+![The IAM form shows the GitHub provider URL and sts.amazonaws.com as the audience.](screenshots/44-sprint4a3-aws-oidc-provider.png)
+
+Select **Add provider**. Make sure that `token.actions.githubusercontent.com` appears under **Identity providers**.
+
+#### 3c. Create the read-only policy
+
+This policy lets the job read one state file and list VPCs and security groups across Ireland. It grants no write access. The job can read the entire state file, even if the first test only requests its size.
+
+1. In **IAM**, open **Policies** → **Create policy** → **JSON**.
+2. Copy the policy below into a text editor.
+3. Replace `YOUR_BUCKET_NAME` with the bucket name from step 1.
+4. Replace `YOUR_ACCOUNT_ID` with the 12-digit AWS account ID that owns the bucket.
+5. In the IAM JSON editor, replace the default text with your edited policy.
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ReadDevelopmentStateOnly",
+      "Effect": "Allow",
+      "Action": "s3:GetObject",
+      "Resource": "arn:aws:s3:::YOUR_BUCKET_NAME/development/terraform.tfstate",
+      "Condition": {
+        "StringEquals": {
+          "s3:ResourceAccount": "YOUR_ACCOUNT_ID"
+        }
+      }
+    },
+    {
+      "Sid": "ReadNetworkInventoryInIreland",
+      "Effect": "Allow",
+      "Action": [
+        "ec2:DescribeVpcs",
+        "ec2:DescribeSecurityGroups"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "eu-west-1"
+        }
+      }
+    }
+  ]
+}
+```
+
+6. Select **Next**.
+7. Enter `DriftCTL-GitHubActions-LabRead` as the policy name.
+8. Select **Create policy**.
+9. Open the new policy and select **Permissions** → **Summary**.
+
+Look for EC2 list access in `eu-west-1` and S3 read access to `development/terraform.tfstate` in your bucket.
+
+![The IAM policy summary shows limited EC2 access in Ireland and read access to the S3 state file.](screenshots/45-sprint4a3-aws-oidc-permissions.png)
+
+#### 3d. Get the repository identity for the trust policy
+
+AWS uses the GitHub subject to identify the repository and environment that can use the role. The subject starts with a repository prefix.
+
+If you need to sign in to GitHub CLI, run this command in PowerShell and follow the prompts.
+
+```powershell
+gh auth login
+```
+
+Replace `OWNER` and `REPOSITORY` with the owner and name of the repository from step 3a. Run this command in PowerShell with repository administrator access.
+
+```powershell
+gh api repos/OWNER/REPOSITORY/actions/oidc/customization/sub
+```
+
+If `use_default` is `true`, copy the whole `sub_claim_prefix` value without the quotes. Keep `repo:` and any numbers after `@`. If the prefix is missing or `use_default` is `false`, stop. Ask your administrator to adapt the trust policy to your repository.
+
+#### 3e. Create the role and attach the policy
+
+The [trust policy](https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_iam-condition-keys.html) controls which GitHub jobs can use the role. The policy from step 3c controls what those jobs can read.
+
+1. In **IAM**, open **Roles** → **Create role** → **Custom trust policy**.
+2. Copy the JSON below into a text editor.
+3. Replace `YOUR_ACCOUNT_ID` with the AWS account ID where you added the provider.
+4. Replace `YOUR_SUBJECT_PREFIX` with the value from step 3d. Keep `:environment:aws-drift-lab` at the end.
+5. Replace `YOUR_BRANCH` with the branch name from step 3a. Keep `refs/heads/` at the start.
+6. In the IAM editor, replace the default JSON with your edited trust policy.
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "TrustDriftCTLLabWorkflow",
+      "Effect": "Allow",
+      "Principal": {
+        "Federated": "arn:aws:iam::YOUR_ACCOUNT_ID:oidc-provider/token.actions.githubusercontent.com"
+      },
+      "Action": "sts:AssumeRoleWithWebIdentity",
+      "Condition": {
+        "StringEquals": {
+          "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
+          "token.actions.githubusercontent.com:sub": "YOUR_SUBJECT_PREFIX:environment:aws-drift-lab",
+          "token.actions.githubusercontent.com:ref": "refs/heads/YOUR_BRANCH"
+        }
+      }
+    }
+  ]
+}
+```
+
+7. Select **Next**.
+8. Under **Add permissions**, search for `DriftCTL-GitHubActions-LabRead`. Select only that policy.
+9. Select **Next**.
+10. Enter `DriftCTL-GitHubActions-ReadOnly` as the role name.
+11. Review the details and select **Create role**.
+12. Open **IAM** → **Roles** → **DriftCTL-GitHubActions-ReadOnly**.
+13. Under **Summary**, copy the role ARN for step 3f. This identifier contains `:role/`.
+14. Under **Permissions**, make sure that the role lists only `DriftCTL-GitHubActions-LabRead`.
+15. Select **Trust relationships** beside **Permissions**.
+
+Under **Trusted entities**, compare `sub` with your repository and environment. Make sure that `ref` names the allowed branch and `aud` is `sts.amazonaws.com`.
+
+![The Trust relationships tab shows the GitHub repository, environment, branch and audience for the role.](screenshots/46-sprint4a3-aws-oidc-trust.png)
+
+#### 3f. Save the role and bucket in GitHub
+
+1. In your repository, open **Settings** → **Environments** → **aws-drift-lab**.
+2. Under **Environment variables**, select **Add environment variable**.
+3. Enter the first name and value from the table. Select **Add variable**.
+4. Repeat for the second row.
+
+| Name | Value |
+| --- | --- |
+| `AWS_ROLE_ARN` | Paste the full role ARN from step 3e. |
+| `TF_STATE_BUCKET` | Enter the bucket name alone. Omit `s3://` and the state file path. |
+
+Look for both names under **Environment variables**. Leave **Environment secrets** empty for this lab.
+
+![GitHub lists AWS_ROLE_ARN and TF_STATE_BUCKET under Environment variables and shows no environment secrets.](screenshots/47-sprint4a3-github-environment-variables.png)
+
+The next step is a read-only test from GitHub Actions. The job must obtain temporary credentials, find the state file and read the lab network details. Saving the variables alone does not test access.
+
+### Steps 4 to 9. Live workflow setup and validation
+
+The table describes the planned workflow. The sample workflow still runs only on sample data.
 
 | Step | What the live workflow will need |
 | --- | --- |
-| 3. Configure GitHub authentication with AWS | GitHub will use OpenID Connect (OIDC) to request temporary credentials for the read-only role. |
 | 4. Add the live monitoring workflow | The workflow will use your Terraform directory, workspace, backend and AWS Region. |
 | 5. Configure Slack notifications | If you want alerts, the notification job will use a private channel and a webhook stored in GitHub. |
 | 6. Run your first live scan manually | The first run will test access to the intended state and AWS account before you enable the schedule. |
@@ -504,12 +857,31 @@ A clean scan returns exit code `0`. Drift returns `2`. The workflow accepts drif
 | --- | --- |
 | No **Run workflow** button | Make sure that the file is under `.github/workflows/` on the default branch. Check [Actions access and write permissions](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow). |
 | GitHub cannot find `pyproject.toml` or `scripts/offline_monitor.py` | Use the [example for your repository](../examples/drift-monitor.yml). Keep both DriftCTL checkout settings intact. |
-| `SCAN FAILED` | Open the scan step. Unless you chose `failure`, investigate the input or evidence error before using the results. |
+| `SCAN FAILED` | Open the scan step. If you chose `failure`, compare the result with the [intentional failure example](#recognize-an-intentional-failure). Otherwise, inspect the input or evidence error. |
 | `WORKFLOW FAILED` | Find the first failed step outside the scan. If the tests failed, fix them before you repeat the scan. |
+
+### GitHub cannot use the AWS role
+
+If AWS denies `AssumeRoleWithWebIdentity`, compare the role ARN, subject, branch and audience with [step 3](#step-3-configure-github-authentication-with-aws). Make sure that the job uses `environment: aws-drift-lab` and has `id-token: write` permission. Keep the branch rule in place.
 
 ### AWS authentication errors
 
-If the lab profile expires, run `aws login --profile driftctl-lab --region eu-west-1`. Select the lab IAM user. In the same PowerShell window, repeat the [profile setup](#connect-powershell-to-the-lab-account) from the `$env:AWS_PROFILE` line. If the identity ends in `:root`, stop and select the lab user before you run Terraform.
+If the session expires or the ARN ends in `:root`, run these commands in PowerShell to sign in again.
+
+```powershell
+aws logout --profile driftctl-lab
+aws login --profile driftctl-lab --region eu-west-1
+```
+
+In the browser, select the account card labeled `driftctl-lab-admin`. If you only see `root`, choose **New sign-in** and sign in as the IAM user.
+
+Run this command in the same PowerShell window to display the identity that Terraform will use.
+
+```powershell
+aws sts get-caller-identity --profile driftctl-lab-tf --region eu-west-1 --query Arn --output text
+```
+
+Make sure that the ARN ends in `:user/driftctl-lab-admin`. If the profile does not exist, complete [the PowerShell setup](#connect-powershell-to-the-lab-account) first.
 
 ### Terraform state errors
 
@@ -523,7 +895,7 @@ If the lab profile expires, run `aws login --profile driftctl-lab --region eu-we
 
 | Symptom | What to do |
 | --- | --- |
-| GitHub skipped `notify` | For manual runs, use the default branch and select the delivery box. For `clean`, select both boxes. For scheduled samples, set `DRIFTCTL_SAMPLE_SLACK` to `true`. |
+| GitHub skipped `notify` | For manual runs, repeat [step 4](#step-4-send-test-notifications) on the default branch. For `clean`, select both boxes. For [scheduled samples](#optional-schedule-the-sample-scan-every-six-hours), set `DRIFTCTL_SAMPLE_SLACK` to `true`. |
 | Missing or invalid webhook | Make sure that `slack-notifications` contains the environment secret `SLACK_WEBHOOK_URL` for your channel. |
 | Slack delivery failed or remains uncertain | Look in the channel before you retry. The sender makes one attempt to avoid duplicates. You can still download a successful scan from GitHub. |
 
@@ -531,7 +903,14 @@ If the lab profile expires, run `aws login --profile driftctl-lab --region eu-we
 
 The [optional sample schedule](#optional-schedule-the-sample-scan-every-six-hours) runs only the clean sample. If you see a clean report every six hours, the sample schedule works. It cannot show changes in your AWS account.
 
-If no scheduled run appears, make sure that the default branch contains both schedule lines without the `#` symbols. Match the indentation in the example. GitHub can disable schedules after 60 days of inactivity in public repositories. Open **Actions** and enable the workflow again if needed.
+If no scheduled run appears, follow these steps.
+
+1. Open the workflow file on your default branch.
+2. Compare both schedule lines with the [schedule example](#optional-schedule-the-sample-scan-every-six-hours). Match the indentation and remove both `#` symbols.
+3. Open **Actions** → **DriftCTL sample scan**. If GitHub disabled the workflow, enable it again.
+4. After the next scheduled time, look for a run with the **Schedule** event.
+
+GitHub can disable schedules after 60 days of inactivity in public repositories.
 
 ### Report and audit log errors
 
@@ -540,4 +919,4 @@ If no scheduled run appears, make sure that the default branch contains both sch
 | No download link | Inspect the upload, download and comparison steps. If the first download fails, the workflow waits ten seconds and retries once by artifact ID. |
 | The ZIP link no longer works | Sign in to GitHub with read access. If the artifact expired, start a new run. |
 
-The intentional `failure` scenario produces no report or audit log. Open the failed run to see the error.
+The intentional `failure` scenario produces no report or audit log. Open the failed run and compare it with the [failure example](#recognize-an-intentional-failure).

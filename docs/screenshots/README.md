@@ -1,6 +1,6 @@
 # Screenshot Evidence
 
-This visual index contains the sanitized evidence captured while validating DriftCTL. Each entry shows the sequential filename followed by the image itself. The screenshots demonstrate local setup, fixture evaluation, read-only AWS access, controlled drift detection, remediation, and clean post-remediation results.
+This index shows screenshots from DriftCTL setup and validation. Each entry shows the sequential filename followed by the image itself. The screenshots demonstrate local setup, fixture evaluation, read-only AWS access, controlled drift detection, remediation, and clean post-remediation results.
 
 > [!NOTE]
 > Screenshots record validation evidence only. For first-time product use against your own Terraform-managed environment, read [`docs/USAGE.md`](../USAGE.md). For the controlled validation procedures behind this evidence, read [`docs/VALIDATION.md`](../VALIDATION.md).
@@ -218,3 +218,81 @@ The [GitHub Actions walkthrough](../GITHUB_ACTIONS.md#6-compare-your-results-wit
 
 `36-sprint4a2-slack-scan-failure.png`
 ![Slack reports the intentional scan failure and links to the workflow run.](36-sprint4a2-slack-scan-failure.png)
+
+## Sprint 4A.3 - AWS Permissions and Remote Terraform State
+
+These screenshots show the [local setup for live monitoring](../GITHUB_ACTIONS.md#step-2-configure-aws-permissions). They cover IAM permissions, bucket access, the lab network and its state in S3.
+
+> [!NOTE]
+> We created this AWS account for testing and plan to close it after the lab.
+> The screenshots show the lab account ID, IAM user ID, bucket name, resource IDs and local Windows paths.
+> Use your own values when you follow the steps.
+
+### 37 - IAM Policy Attachment
+
+`37-sprint4a3-iam-policy-attached.png`
+![IAM reports one policy added and shows three policies attached directly to the lab user.](37-sprint4a3-iam-policy-attached.png)
+
+### 38 - Terraform S3 Backend Configuration
+
+`38-sprint4a3-terraform-s3-backend.png`
+![PowerShell displays the development state key, Ireland region, encryption and lock settings in backend.tf.](38-sprint4a3-terraform-s3-backend.png)
+
+### 39 - AWS Identity and Empty Bucket
+
+`39-sprint4a3-s3-bucket-access.png`
+![PowerShell shows the lab user and a count of zero objects in the new S3 bucket.](39-sprint4a3-s3-bucket-access.png)
+
+### 40 - Terraform S3 Initialization and First Plan
+
+`40-sprint4a3-terraform-s3-initialization.png`
+
+The [backend test](../GITHUB_ACTIONS.md#test-the-connection) ran before the lab contained any resource definitions.
+
+![Terraform connects to S3, shows the default workspace, validates the configuration and reports no changes.](40-sprint4a3-terraform-s3-initialization.png)
+
+### 41 - Terraform Plan for the Lab Network
+
+`41-sprint4a3-terraform-network-plan.png`
+
+![Terraform plans two additions, no changes and no deletions, then saves the plan.](41-sprint4a3-terraform-network-plan.png)
+
+### 42 - Lab Resources and Remote State
+
+`42-sprint4a3-terraform-s3-state-baseline.png`
+
+![Terraform creates the VPC and security group. S3 lists development/terraform.tfstate and the next plan reports no changes.](42-sprint4a3-terraform-s3-state-baseline.png)
+
+## Sprint 4A.3 - GitHub OIDC Authentication
+
+These screenshots follow [the GitHub and AWS setup instructions](../GITHUB_ACTIONS.md#step-3-configure-github-authentication-with-aws). They show the configuration before the first access test.
+
+### 43 - GitHub Environment Branch Rule
+
+`43-sprint4a3-github-environment-branch.png`
+
+![GitHub limits aws-drift-lab to one branch and allows no tags.](43-sprint4a3-github-environment-branch.png)
+
+### 44 - GitHub OpenID Connect Provider
+
+`44-sprint4a3-aws-oidc-provider.png`
+
+![The IAM form shows the GitHub provider URL and sts.amazonaws.com as the audience.](44-sprint4a3-aws-oidc-provider.png)
+
+### 45 - Read Permissions for the Lab
+
+`45-sprint4a3-aws-oidc-permissions.png`
+
+![The IAM policy summary shows limited EC2 access in Ireland and read access to the S3 state file.](45-sprint4a3-aws-oidc-permissions.png)
+
+### 46 - Trust Policy for the GitHub Actions Role
+
+`46-sprint4a3-aws-oidc-trust.png`
+
+![The Trust relationships tab shows the GitHub repository, environment, branch and audience for the role.](46-sprint4a3-aws-oidc-trust.png)
+
+### 47 - GitHub Environment Variables
+
+`47-sprint4a3-github-environment-variables.png`
+
+![GitHub lists AWS_ROLE_ARN and TF_STATE_BUCKET under Environment variables and shows no environment secrets.](47-sprint4a3-github-environment-variables.png)
