@@ -296,3 +296,37 @@ These screenshots follow [the GitHub and AWS setup instructions](../GITHUB_ACTIO
 `47-sprint4a3-github-environment-variables.png`
 
 ![GitHub lists AWS_ROLE_ARN and TF_STATE_BUCKET under Environment variables and shows no environment secrets.](47-sprint4a3-github-environment-variables.png)
+
+## Sprint 4A.3 - Live AWS Lab Scan
+
+### 48 - Clean AWS Lab Report
+
+`48-sprint4a3-live-aws-clean-report.png`
+
+The [live scan](https://github.com/heyohjayy/DriftCTL/actions/runs/51568434744) compared the lab VPC and security group in Ireland with their Terraform state in S3. See [how to read the result](../GITHUB_ACTIONS.md#step-5-read-the-scan-result).
+
+![DriftCTL report showing two expected resources, two live resources and no drift.](48-sprint4a3-live-aws-clean-report.png)
+
+### 49 - Clean AWS Lab Scan in GitHub Actions
+
+`49-sprint4a3-live-aws-clean-summary.png`
+
+The [GitHub Actions summary](https://github.com/heyohjayy/DriftCTL/actions/runs/51568434744) shows the same counts as the report in screenshot 48. See [how to run the scan again](../GITHUB_ACTIONS.md#run-the-scan-again-in-the-driftctl-lab).
+
+![GitHub Actions shows a clean live AWS lab scan in Ireland with two expected resources, two live resources, zero findings and one artifact.](49-sprint4a3-live-aws-clean-summary.png)
+
+### 50 - Live AWS Tag Drift
+
+`50-sprint4a3-live-aws-tag-drift.png`
+
+The [temporary tag change](../GITHUB_ACTIONS.md#change-the-tag-and-look-for-one-finding) produced one finding. The job succeeded and kept the detailed finding private.
+
+![GitHub Actions attempt 2 reports two expected resources, two live resources, one finding and no public artifact.](50-sprint4a3-live-aws-tag-drift.png)
+
+### 51 - Clean AWS Scan After Tag Restoration
+
+`51-sprint4a3-live-aws-clean-after-restore.png`
+
+After we [restored the original tag](../GITHUB_ACTIONS.md#restore-the-tag-and-remove-temporary-access), DriftCTL reported zero findings and published the clean report and audit log.
+
+![GitHub Actions attempt 3 reports two expected resources, two live resources, zero findings and one artifact.](51-sprint4a3-live-aws-clean-after-restore.png)

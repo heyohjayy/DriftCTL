@@ -848,6 +848,10 @@ This example covers exactly the VPC and security group from step 2. It reads `de
 4. Look for a green check beside **Compare the S3 state with the live VPC and security group**.
 5. Open **Summary** to see the counts for the new run.
 
+Scroll to **scan summary**. If both lab resources match Terraform state, look for `Live AWS lab scan: clean` and `Findings: 0`. A green check alone means that the job finished successfully.
+
+![GitHub Actions shows a clean live AWS lab scan in Ireland with two expected resources, two live resources, zero findings and one artifact.](screenshots/49-sprint4a3-live-aws-clean-summary.png)
+
 GitHub reuses the workflow code from that run. [Re-runs are available for 30 days](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs). Each attempt reads the current state and AWS resources. The lab workflow has no timer and sends no Slack messages.
 
 #### Set up the same lab in another repository
@@ -886,9 +890,50 @@ The [first clean run](https://github.com/heyohjayy/DriftCTL/actions/runs/5156843
 
 For a clean run, open **Summary** → **Artifacts**. Download `driftctl-aws-lab-<run ID>-<attempt>` within seven days. Extract the ZIP and compare the scan ID in `report.md` with the first event in `events.jsonl`.
 
+Open `report.md` and look for `No drift detected.` The scan ID changes with each run. The lab uses resource IDs from Terraform state, so `Active tag scope` shows `None`.
+
+![DriftCTL report showing two expected resources, two live resources and no drift.](screenshots/48-sprint4a3-live-aws-clean-report.png)
+
 [Readers of a public repository can download its artifacts](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts). The lab publishes only verified clean files. If the scan finds drift, the summary shows counts only. The runner deletes the temporary state, inventory and detailed findings after the scan.
 
 The six-hour schedule in section 1 applies only to the sample. Keep live scheduling and Slack off during this lab.
+
+### Step 6. Test a tag change and restore it
+
+Use this optional test only on the lab security group. Keep the GitHub role read-only. The lab operator needs permission to change the `Name` tag and restore its original value. Permission to tag a group during creation alone does not cover this test.
+
+#### Change the tag and look for one finding
+
+1. In the AWS console, open **EC2** in **Europe (Ireland)** and select **Security Groups**.
+2. Select `driftctl-example-closed-sg` in the lab VPC. Record its group ID.
+3. Open **Tags** and select **Manage tags**.
+4. Make sure that the `Name` tag is `driftctl-example-closed-sg`. If the value differs, stop and check the group ID.
+5. Change only the `Name` tag to `driftctl-tag-test` and save. Leave the network rules and Terraform files unchanged.
+6. [Run the scan again](#run-the-scan-again-in-the-driftctl-lab) and open **Summary**.
+
+Look for `drift detected` and one finding. Both resources still exist. GitHub shows **Success** because the scan completed. The job keeps the detailed finding private.
+
+![GitHub Actions attempt 2 reports two expected resources, two live resources, one finding and no public artifact.](screenshots/50-sprint4a3-live-aws-tag-drift.png)
+
+#### Restore the tag and remove temporary access
+
+Restore the tag even if the scan fails.
+
+1. Find the security group by the ID you recorded.
+2. Open **Tags** and select **Manage tags**.
+3. Set `Name` back to `driftctl-example-closed-sg` and save.
+4. [Run the scan again](#run-the-scan-again-in-the-driftctl-lab) and open **Summary**.
+
+Look for `clean`, zero findings and one artifact.
+
+![GitHub Actions attempt 3 reports two expected resources, two live resources, zero findings and one artifact.](screenshots/51-sprint4a3-live-aws-clean-after-restore.png)
+
+If you added a temporary inline policy for this test, [remove it from the lab user](https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_manage-attach-detach.html) after restoring the tag.
+
+1. In **IAM**, open **IAM users** and select the lab operator, `driftctl-lab-admin`.
+2. On the **Permissions** tab, select only the checkbox beside the temporary policy. We named ours `DriftCTL-Lab-NameTagTest`.
+3. Select **Remove**. Make sure that the dialog lists only the test policy.
+4. Select **Remove** again. Leave the other policies in place.
 
 <a name="troubleshooting"></a>
 
