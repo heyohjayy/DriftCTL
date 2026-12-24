@@ -330,3 +330,21 @@ The [temporary tag change](../GITHUB_ACTIONS.md#change-the-tag-and-look-for-one-
 After we [restored the original tag](../GITHUB_ACTIONS.md#restore-the-tag-and-remove-temporary-access), DriftCTL reported zero findings and published the clean report and audit log.
 
 ![GitHub Actions attempt 3 reports two expected resources, two live resources, zero findings and one artifact.](51-sprint4a3-live-aws-clean-after-restore.png)
+
+## Sprint 4A.3 - Live AWS Notifications in Slack
+
+### 52 - Successful Scan and Slack Delivery
+
+`52-sprint4a3-live-aws-slack-workflow.jpg`
+
+In [this GitHub Actions run](https://github.com/heyohjayy/DriftCTL/actions/runs/51577794885), the `scan` job compared the lab resources with Terraform state. The `notify` job sent the result to Slack. See [how to confirm delivery](../GITHUB_ACTIONS.md#7c-check-the-result-and-remove-temporary-access).
+
+![GitHub Actions shows that scan and notify succeeded and that the run produced one artifact.](52-sprint4a3-live-aws-slack-workflow.jpg)
+
+### 53 - Clean AWS Lab Result in Slack
+
+`53-sprint4a3-live-aws-slack-clean.jpg`
+
+The message in `#drift-alerts` shows two expected resources, two live resources and zero findings in Ireland. The **View workflow run** link opens the run in screenshot 52.
+
+![The clean Slack notification includes links to the report, audit log and GitHub run.](53-sprint4a3-live-aws-slack-clean.jpg)

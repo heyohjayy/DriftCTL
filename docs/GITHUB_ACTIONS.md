@@ -994,9 +994,22 @@ Open **Actions** → **DriftCTL live AWS lab scan** and select the new run. A pu
 
 #### 7c. Check the result and remove temporary access
 
-1. Open the run in GitHub. Select `notify` → **Send one live AWS lab result to Slack**.
-2. Look for `Slack confirmed delivery of the live AWS lab notification.`
-3. Open the Slack channel you chose in step 7a. Use **View workflow run** to match the message to GitHub.
+1. In GitHub Actions, open the run from step 7b and select **Summary**.
+2. For the clean test, look for a green check mark beside both `scan` and `notify`.
+
+   In [our lab run](https://github.com/heyohjayy/DriftCTL/actions/runs/51577794885), both jobs succeeded. GitHub also saved the clean report and audit log in one artifact.
+
+   ![GitHub Actions shows green check marks beside scan and notify and one artifact for the clean run.](screenshots/52-sprint4a3-live-aws-slack-workflow.jpg)
+
+3. Select `notify` → **Send one live AWS lab result to Slack**.
+4. Look for `Slack confirmed delivery of the live AWS lab notification.`
+5. Open the Slack channel you chose in step 7a.
+6. For the clean test, look for `DriftCTL | AWS lab clean`. The message lists two expected resources, two live resources and zero findings.
+
+   ![DriftCTL reports zero findings in Ireland and links to the report, audit log and GitHub run.](screenshots/53-sprint4a3-live-aws-slack-clean.jpg)
+
+7. In the Slack message, select **View workflow run**. Make sure that the link opens the run from step 7b.
+8. Compare the counts in Slack with the scan summary in GitHub.
 
 | Slack heading | What to expect |
 | --- | --- |
