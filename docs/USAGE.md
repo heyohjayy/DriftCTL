@@ -297,23 +297,23 @@ Choose one path below. Each one is independent; expand only the path you need.
 <details>
 <summary><strong>Option A: Try DriftCTL without AWS</strong></summary>
 
-Download two sample files into a new folder. These files come from release `v1.0.1`. You need no Terraform project, AWS account or DriftCTL checkout.
+Download two sample files into a new folder. These files come from release `v1.2.0`. You need no Terraform project, AWS account or DriftCTL checkout.
 
 **Windows PowerShell**
 
 ```powershell
 New-Item -ItemType Directory -Path "$HOME/driftctl-offline" -ErrorAction Stop
 Set-Location "$HOME/driftctl-offline"
-Invoke-WebRequest -Uri "https://raw.githubusercontent.com/heyohjayy/DriftCTL/v1.0.1/examples/expected.json" -OutFile expected.json
-Invoke-WebRequest -Uri "https://raw.githubusercontent.com/heyohjayy/DriftCTL/v1.0.1/examples/live.json" -OutFile live.json
+Invoke-WebRequest -Uri "https://raw.githubusercontent.com/heyohjayy/DriftCTL/v1.2.0/examples/expected.json" -OutFile expected.json
+Invoke-WebRequest -Uri "https://raw.githubusercontent.com/heyohjayy/DriftCTL/v1.2.0/examples/live.json" -OutFile live.json
 ```
 
 **macOS or Linux (Bash/Zsh)**
 
 ```bash
 mkdir ~/driftctl-offline && cd ~/driftctl-offline && \
-curl -fsSLo expected.json https://raw.githubusercontent.com/heyohjayy/DriftCTL/v1.0.1/examples/expected.json && \
-curl -fsSLo live.json https://raw.githubusercontent.com/heyohjayy/DriftCTL/v1.0.1/examples/live.json
+curl -fsSLo expected.json https://raw.githubusercontent.com/heyohjayy/DriftCTL/v1.2.0/examples/expected.json && \
+curl -fsSLo live.json https://raw.githubusercontent.com/heyohjayy/DriftCTL/v1.2.0/examples/live.json
 ```
 
 **All three systems**
@@ -359,7 +359,7 @@ New-Item -ItemType Directory -Path "$HOME\driftctl-live-example"
 ```
 
 ```powershell
-Invoke-WebRequest -Uri "https://raw.githubusercontent.com/heyohjayy/DriftCTL/v1.0.1/examples/live-usage/driftctl-example-security-group.tf" -OutFile "$HOME\driftctl-live-example\main.tf"
+Invoke-WebRequest -Uri "https://raw.githubusercontent.com/heyohjayy/DriftCTL/v1.2.0/examples/live-usage/driftctl-example-security-group.tf" -OutFile "$HOME\driftctl-live-example\main.tf"
 ```
 
 ```powershell
@@ -373,7 +373,7 @@ mkdir -p ~/driftctl-live-example
 ```
 
 ```bash
-curl -fsSLo ~/driftctl-live-example/main.tf https://raw.githubusercontent.com/heyohjayy/DriftCTL/v1.0.1/examples/live-usage/driftctl-example-security-group.tf
+curl -fsSLo ~/driftctl-live-example/main.tf https://raw.githubusercontent.com/heyohjayy/DriftCTL/v1.2.0/examples/live-usage/driftctl-example-security-group.tf
 ```
 
 ```bash
