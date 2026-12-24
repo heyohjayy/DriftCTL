@@ -2,10 +2,12 @@
 
 import http.client
 import json
+import re
 import subprocess
 from unittest.mock import Mock
 
 import pytest
+import yaml
 from typer.testing import CliRunner
 
 import offline_monitor as monitor
@@ -15,6 +17,7 @@ from driftctl.cli import app
 
 FAKE_HOOK = "https://hooks.slack.com/services/test/workspace/unused-secret"
 RUN = "https://github.com/example/drift/actions/runs/123"
+WORKFLOWS = monitor.FIXTURES.parents[2] / ".github/workflows"
 
 
 @pytest.fixture(autouse=True)
@@ -199,7 +202,7 @@ def test_network_failure_is_redacted(delivery, connection, capsys, error):
 
 
 def test_workflow_keeps_secret_out_of_scan_job_and_pull_requests():
-    workflow = monitor.FIXTURES.parents[2] / ".github/workflows/drift-monitor.yml"
+    workflow = WORKFLOWS / "drift-monitor.yml"
     source = workflow.read_text(encoding="utf-8")
     scan, notify = source.split("\n  notify:\n")
     assert "slack-notifications" not in scan
@@ -282,21 +285,69 @@ def test_reject_unsafe_or_inconsistent_lab_result(lab_delivery, connection, monk
     assert "PRIVATE" not in capsys.readouterr().err
 
 
+def read_workflow(name):
+    # BaseLoader keeps the GitHub key "on" as text instead of converting it to True.
+    return yaml.load((WORKFLOWS / name).read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
+
+
+def test_live_lab_triggers_and_manual_defaults():
+    lab = read_workflow("aws-lab-scan.yml")
+    access = read_workflow("aws-oidc-test.yml")
+    assert set(access["on"]) == {"workflow_dispatch"}
+    inputs = lab["on"]["workflow_dispatch"]["inputs"]
+    assert set(inputs) == {"send_slack", "notify_clean"}
+    assert all(i["type"] == "boolean" and i["default"] == "false" for i in inputs.values())
+    assert lab["concurrency"] == {"group": "driftctl-aws-lab", "cancel-in-progress": "false"}
+    # Other repositories can change both names. Require one exact, shared branch rule.
+    guard = access["jobs"]["verify"]["if"]
+    assert re.fullmatch(
+        r"github\.repository == '[\w.-]+/[\w.-]+' && github\.ref == 'refs/heads/[\w./-]+'", guard
+    )
+    assert lab["jobs"]["scan"]["if"] == (
+        guard + " && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule')"
+    )
+
+
+def test_live_lab_six_hour_example_preserves_manual_runs():
+    source = (WORKFLOWS / "aws-lab-scan.yml").read_text(encoding="utf-8")
+    # Test both directions of the documented edit without starting a run.
+    disabled = "  # schedule:\n  #   - cron: '17 */6 * * *'"
+    enabled = disabled.replace("# ", "")
+    assert source.count(disabled) + source.count(enabled) == 1
+    manual = yaml.load(source.replace(enabled, disabled), Loader=yaml.BaseLoader)
+    scheduled = yaml.load(source.replace(disabled, enabled), Loader=yaml.BaseLoader)
+    assert set(manual["on"]) == {"workflow_dispatch"}
+    assert scheduled["on"].pop("schedule") == [{"cron": "17 */6 * * *"}]
+    assert scheduled == manual
+
+
 def test_live_lab_separates_aws_and_slack_permissions():
-    path = monitor.FIXTURES.parents[2] / ".github/workflows/aws-lab-scan.yml"
-    workflow = path.read_text(encoding="utf-8")
-    scan, notify = workflow.split("\n  notify:\n")
-    assert "pull_request" not in workflow and "schedule:" not in workflow
-    assert "environment: aws-drift-lab" in scan and "id-token: write" in scan
-    assert "secrets." not in scan and "slack-notifications" not in scan
-    assert "environment: slack-notifications" in notify and "needs: scan" in notify
-    assert "contents: read" in notify and "id-token:" not in notify
-    assert "aws-drift-lab" not in notify and "vars." not in notify
-    assert "github.run_attempt == 1" in notify and "!cancelled()" in notify
-    assert "github.event_name == 'workflow_dispatch' && inputs.send_slack" in notify
-    assert "github.event_name == 'push' && contains(github.event.head_commit.message, '[live-slack]')" in notify
-    assert "needs.scan.outputs.result == 'drift' || inputs.notify_clean" in notify
-    assert "needs.scan.result == 'failure'" in notify
-    assert notify.count("secrets.") == 1
-    assert "SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}" in notify
-    assert "NOTIFICATION_SOURCE: aws-lab" in notify
+    lab = read_workflow("aws-lab-scan.yml")
+    assert lab["permissions"] == {}
+    assert set(lab["jobs"]) == {"scan", "notify"}
+    scan, notify = lab["jobs"]["scan"], lab["jobs"]["notify"]
+    assert scan["environment"] == "aws-drift-lab"
+    assert scan["permissions"] == {"contents": "read", "id-token": "write"}
+    assert "secrets." not in str(scan) and "slack-notifications" not in str(scan)
+    evidence = next(s for s in scan["steps"] if s.get("id") == "evidence")
+    assert evidence["if"] == "steps.scan.outputs.result == 'clean'"
+    assert evidence["with"]["retention-days"] == "7"
+    assert notify["environment"] == "slack-notifications" and notify["needs"] == "scan"
+    assert notify["permissions"] == {"contents": "read"}
+    assert "aws-drift-lab" not in str(notify) and "vars." not in str(notify)
+    assert str(lab).count("secrets.") == 1
+    delivery = notify["steps"][-1]["env"]
+    assert delivery["SLACK_WEBHOOK_URL"] == "${{ secrets.SLACK_WEBHOOK_URL }}"
+    assert delivery["NOTIFICATION_SOURCE"] == "aws-lab"
+
+
+def test_live_lab_delivery_rules():
+    condition = " ".join(read_workflow("aws-lab-scan.yml")["jobs"]["notify"]["if"].split())
+    assert "!cancelled() && github.run_attempt == '1' &&" in condition
+    assert ("(github.event_name == 'schedule' || "
+            "(github.event_name == 'workflow_dispatch' && inputs.send_slack)) &&") in condition
+    assert "(needs.scan.result == 'failure' ||" in condition
+    assert "(needs.scan.result == 'success' && needs.scan.outputs.result == 'drift')" in condition
+    assert ("(needs.scan.result == 'success' && needs.scan.outputs.result == 'clean' && "
+            "github.event_name == 'workflow_dispatch' && inputs.notify_clean)") in condition
+    assert "head_commit" not in condition and "'push'" not in condition

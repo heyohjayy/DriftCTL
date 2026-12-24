@@ -5,8 +5,9 @@
 ### Added
 
 - Run [sample scans in GitHub Actions](GITHUB_ACTIONS.md) on demand without AWS credentials. An optional schedule repeats the clean sample every six hours.
-- Download the Markdown report and JSONL audit log from GitHub for seven days after a successful scan.
-- Send one Slack message per scan with findings in order of severity, highest first. Failure alerts link to the run. Clean confirmations are optional.
+- Download the Markdown report and JSONL audit log for seven days after a successful sample scan. Sample alerts list findings by severity.
+- [Scan the live AWS lab](GITHUB_ACTIONS.md#2-scan-the-live-aws-lab) manually with read-only access. Only clean scans publish a report and audit log.
+- Prepare [six-hour monitoring](GITHUB_ACTIONS.md#step-8-monitor-the-aws-lab-every-six-hours) for the lab. The schedule is off by default. When enabled, it alerts Slack on drift or scan failure. Clean confirmations remain available on manual runs.
 
 ### Fixed
 

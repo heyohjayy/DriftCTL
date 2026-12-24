@@ -1,15 +1,13 @@
 name: DriftCTL AWS OIDC test
 
 on:
-  push:
-    branches: ['feat/sprint4-aws-integration']
-    paths: ['.github/workflows/aws-oidc-test.yml']
+  workflow_dispatch:
 
 permissions: {}
 
 jobs:
   verify:
-    if: github.repository == 'heyohjayy/DriftCTL' && github.ref == 'refs/heads/feat/sprint4-aws-integration'
+    if: github.repository == 'heyohjayy/DriftCTL' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     environment: aws-drift-lab

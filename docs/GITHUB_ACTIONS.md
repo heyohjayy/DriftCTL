@@ -1,12 +1,13 @@
 # Run DriftCTL with GitHub Actions
 
-Choose the sample workflow to try DriftCTL without AWS. If you already manage AWS resources with Terraform, go straight to section 2.
+Try DriftCTL without AWS in section 1. For a live scan of the two Terraform resources in the Ireland lab, start with section 2.
 
 | Goal | Where to start |
 | --- | --- |
 | Try a scan and see a Slack alert without AWS | [Run a dry scan with sample data](#1-run-a-dry-scan-with-github-actions) |
 | Scan the live AWS lab in Ireland | [Set up the lab](#2-scan-the-live-aws-lab) or [run the scan again](#step-4-run-the-live-aws-lab-scan). |
 | Send a live AWS result to Slack | [Connect the lab to Slack](#step-7-send-a-live-aws-result-to-slack) after the first successful scan. Then [test a drift alert](#test-a-live-drift-alert-optional). |
+| Monitor the AWS lab every six hours | [Prepare, enable or pause live monitoring](#step-8-monitor-the-aws-lab-every-six-hours). The schedule is off by default. |
 | Find out why a run failed or a message did not arrive | [Troubleshooting](#3-troubleshooting) |
 
 ## 1. Run a dry scan with GitHub Actions
@@ -330,12 +331,14 @@ In the DriftCTL repository, use [Drift monitor (offline)](../.github/workflows/d
 ## 2. Scan the live AWS lab
 
 > [!IMPORTANT]
-> The live scan covers one Terraform-managed VPC and one security group in Ireland. Slack is optional and off by default. The lab has no schedule.
-> The sample workflow always reads sample files, even if you configure S3 or turn on its schedule.
+> The live scan covers one Terraform-managed VPC and one security group in Ireland. Start with a manual scan. Both Slack options and the [six-hour schedule](#step-8-monitor-the-aws-lab-every-six-hours) are off by default.
+> The sample schedule in section 1 only repeats the clean sample. It cannot start a live AWS scan.
 
 ### How live monitoring works
 
 GitHub reads the lab state from S3. It asks AWS for the current settings of both resources. DriftCTL compares the results and writes a report and an audit log. The lab workflow can run while your computer is off.
+
+If you already tested the lab on a feature branch, [move access to the default branch](#move-an-existing-lab-to-the-default-branch). Reuse your bucket, role and Slack webhook.
 
 You can skip the dry scan. To [scan your AWS resources from your computer](USAGE.md#6-choose-your-first-scan) today, follow option C in the usage guide.
 
@@ -369,7 +372,8 @@ Keep the bucket private. [State can contain passwords and other sensitive values
 | AWS administrator and lab operator | For a new lab, the administrator creates the bucket and grants access. The operator runs Terraform in the same account. |
 | GitHub repository with Actions enabled and GitHub CLI | A repository administrator sets the branch rule and looks up the repository identity in step 3. |
 | Separate read-only AWS role | The live scan uses this role to read state and AWS resources. |
-| Slack channel and webhook | Optional. Reuse your Slack setup from section 1 for [step 7](#step-7-send-a-live-aws-result-to-slack). |
+| Trusted default branch | This guide uses `main`. Use the same branch in the workflow, GitHub environments and AWS trust policy. |
+| Slack channel and webhook | Optional for manual scans. [Test Slack](#step-7-send-a-live-aws-result-to-slack) before you turn on scheduled alerts. |
 | Lab state | Use the default workspace, the key `development/terraform.tfstate` and the two resources from step 2. |
 
 ### Step 1. Configure remote Terraform state
@@ -672,16 +676,16 @@ These steps cover the S3 lab in Ireland. The screenshots show our test account. 
 
 #### 3a. Limit the GitHub environment to one branch
 
-Choose a branch where only trusted contributors can change workflow files. A workflow on that branch can request access to the lab state.
+Use the repository's default branch. Limit changes to trusted contributors because workflows on this branch can request access to the lab state.
 
 1. In the repository that will run the job, open **Settings** → **Environments** → **New environment**.
 2. Enter `aws-drift-lab` and select **Configure environment**.
 3. Under **Deployment branches and tags**, choose **Selected branches and tags**.
 4. Select **Add deployment branch or tag rule** and choose **Branch**.
-5. Enter the exact branch name without `refs/heads/`. For this lab, we used `feat/sprint4-aws-integration`.
+5. Enter the default branch name, such as `main`. Omit `refs/heads/`.
 6. Select **Add rule**.
 
-Make sure that GitHub shows one branch and zero tags. Save the branch name for step 3e.
+Make sure that GitHub shows one branch and zero tags. Save the branch name for step 3e. The screenshots in this section show our earlier test branch. Use your default branch instead.
 
 ![GitHub limits aws-drift-lab to one branch and allows no tags.](screenshots/43-sprint4a3-github-environment-branch.png)
 
@@ -814,7 +818,7 @@ The [trust policy](https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_po
 14. Under **Permissions**, make sure that the role lists only `DriftCTL-GitHubActions-LabRead`.
 15. Select **Trust relationships** beside **Permissions**.
 
-Under **Trusted entities**, compare `sub` with your repository and environment. Make sure that `ref` names the allowed branch and `aud` is `sts.amazonaws.com`.
+Under **Trusted entities**, compare `sub` with your repository and environment. For `main`, look for `refs/heads/main` in `ref`. Make sure that `aud` is `sts.amazonaws.com`. The screenshot shows the branch we used for the first test.
 
 ![The Trust relationships tab shows the GitHub repository, environment, branch and audience for the role.](screenshots/46-sprint4a3-aws-oidc-trust.png)
 
@@ -834,52 +838,81 @@ Look for both names under **Environment variables**. Leave **Environment secrets
 
 ![GitHub lists AWS_ROLE_ARN and TF_STATE_BUCKET under Environment variables and shows no environment secrets.](screenshots/47-sprint4a3-github-environment-variables.png)
 
-#### 3g. Review the access test
+#### 3g. Prepare the workflow files
 
-Open the [OIDC test run](https://github.com/heyohjayy/DriftCTL/actions/runs/51566757549) and select **verify**. The [test workflow](../.github/workflows/aws-oidc-test.yml) checks the role, state file size and network resources. The live scan below also reads the state contents and compares them with AWS.
-
-### Step 4. Run the live AWS lab scan
-
-This example covers exactly the VPC and security group from step 2. It reads `development/terraform.tfstate` and queries the two resource IDs in `eu-west-1`. The scan excludes other resources, including EC2 instances. A changed tag stays visible because the scan looks up each resource by ID.
-
-#### Run the scan again in the DriftCTL lab
-
-1. Open the [successful live lab run](https://github.com/heyohjayy/DriftCTL/actions/runs/51568434744) while signed in to GitHub.
-2. If you have write access, select **Re-run all jobs** and confirm.
-3. Open the latest attempt and select **scan**.
-4. Look for a green check beside **Compare the S3 state with the live VPC and security group**.
-5. Open **Summary** to see the counts for the new run.
-
-Scroll to **scan summary**. If both lab resources match Terraform state, look for `Live AWS lab scan: clean` and `Findings: 0`. A green check alone means that the job finished successfully.
-
-![GitHub Actions shows a clean live AWS lab scan in Ireland with two expected resources, two live resources, zero findings and one artifact.](screenshots/49-sprint4a3-live-aws-clean-summary.png)
-
-GitHub reuses the workflow code from that run. [Re-runs are available for 30 days](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs). Each attempt reads the current state and AWS resources. A repeat attempt skips Slack. To send a new result, follow [step 7](#step-7-send-a-live-aws-result-to-slack).
-
-#### Set up the same lab in another repository
-
-Use this workflow only with the two-resource lab from step 2. The live example depends on the DriftCTL code. Start with a copy of this project that includes the files below. The standalone sample YAML only runs offline scans.
+Start with a reviewed copy of this project in your own repository. The live workflow needs the files below. Copying the YAML file alone works only for the sample in section 1.
 
 | File or directory | What the job uses it for |
 | --- | --- |
+| [aws-oidc-test.yml](../.github/workflows/aws-oidc-test.yml) | Tests access without downloading the state file. |
 | [aws-lab-scan.yml](../.github/workflows/aws-lab-scan.yml) | Starts the job, requests AWS credentials and uploads clean results. |
 | [aws_lab_scan.py](../scripts/aws_lab_scan.py) | Reads the state, queries AWS, runs DriftCTL and verifies the evidence. |
 | [slack_notify.py](../scripts/slack_notify.py) | Sends an optional lab summary to Slack in a separate job. |
 | [Terraform provider files](../infra/terraform/aws-lab-scan/) | Install the AWS provider version that reads the lab state. |
-| [pyproject.toml](../pyproject.toml) and [src/driftctl](../src/driftctl/) | Install the scanner from the same revision as the workflow. |
+| [pyproject.toml](../pyproject.toml), [README.md](../README.md) and [src/driftctl](../src/driftctl/) | Install the scanner from the same revision as the workflow. |
 
 > [!NOTE]
 > GitHub can show the role ARN and bucket name in the job log. Use a dedicated test account. Never enter AWS access keys in these variables.
 
-1. Review the code. Complete steps 1 to 3f with your own values.
-2. Open `.github/workflows/aws-lab-scan.yml` in your checkout.
-3. In `jobs.scan.if`, replace `heyohjayy/DriftCTL` with your repository owner and name.
-4. In `on.push.branches` and `jobs.scan.if`, replace `feat/sprint4-aws-integration` with the branch from step 3a. Keep `refs/heads/` in the second value.
-5. Make sure that the environment and AWS trust policy allow that same branch.
-6. Review and commit the workflow changes. Push them to the allowed branch.
-7. Open **Actions** → **DriftCTL live AWS lab scan** and select the new run.
+1. Open both YAML files under `.github/workflows/`.
+2. Find `jobs.verify.if` in `aws-oidc-test.yml` and `jobs.scan.if` in `aws-lab-scan.yml`.
+3. In both conditions, replace `heyohjayy/DriftCTL` with your own `OWNER/REPOSITORY`.
+4. If your default branch differs from `main`, replace `refs/heads/main` in both conditions. Keep the `refs/heads/` prefix.
+5. In `aws-lab-scan.yml`, leave the two lines below commented out. The `#` tells GitHub to ignore each line.
 
-A push starts the scan only when it changes the live YAML, either script in the table or the provider directory. GitHub shows **Run workflow** after the workflow reaches the [default branch](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_dispatch). The branch restrictions still apply.
+   ```yaml
+     # schedule:
+     #   - cron: '17 */6 * * *'
+   ```
+
+6. Review the files and save them to your default branch through your usual review process.
+
+GitHub shows [Run workflow](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow) when the files reach the default branch and you have write access. A push or pull request starts neither AWS workflow.
+
+#### Move an existing lab to the default branch
+
+If you set up the lab directly on your default branch, continue to [step 3h](#3h-test-aws-access).
+
+If you used a temporary branch, wait until the reviewed files from step 3g reach the default branch. Keep the schedule off.
+
+1. In GitHub, open **Settings** → **Environments** → `aws-drift-lab`.
+2. Under **Deployment branches and tags**, select **Edit**. Replace the temporary branch with your default branch and save.
+3. Make sure that only the default branch can use this environment. Keep `AWS_ROLE_ARN` and `TF_STATE_BUCKET` unchanged.
+4. In AWS, open **IAM** → **Roles** → `DriftCTL-GitHubActions-ReadOnly` → **Trust relationships** → **Edit trust policy**.
+5. Find `token.actions.githubusercontent.com:ref`. Replace only its value with `refs/heads/main` or your default branch's full reference.
+6. Keep the repository, environment, audience and read-only permissions unchanged. Select [Update policy](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_update-role-trust-policy.html).
+7. If you use Slack, make sure that `slack-notifications` allows only the same default branch. Keep the existing webhook.
+
+#### 3h. Test AWS access
+
+1. In GitHub, open **Actions** → **DriftCTL AWS OIDC test** → **Run workflow**.
+2. Select the default branch and choose **Run workflow**.
+3. Open the new run and select **verify**.
+4. Look for `OIDC role verified.`, `Nonempty state object found.` and `Lab VPC and security group found.`
+
+Compare your result with [our first access test](https://github.com/heyohjayy/DriftCTL/actions/runs/51566757549). If a step fails, [review AWS access](#github-cannot-use-the-aws-role) before continuing.
+
+### Step 4. Run the live AWS lab scan
+
+The scan reads `development/terraform.tfstate` and looks up the two resource IDs in Ireland (`eu-west-1`). A changed tag stays visible. Other resources, including EC2 instances, stay outside this scan.
+
+<a name="run-the-scan-again-in-the-driftctl-lab"></a>
+
+#### Start a manual scan
+
+1. In your repository, open **Actions** → **DriftCTL live AWS lab scan** → **Run workflow**.
+2. Select the default branch. Leave both Slack boxes clear for the first scan.
+3. Select **Run workflow**. Open the new run and select **scan**.
+4. Look for a green check beside **Compare the S3 state with the live VPC and security group**.
+5. Open **Summary** and find **scan summary**.
+
+If both resources match, look for `Live AWS lab scan: clean` and `Findings: 0`. A green check alone means that the job finished successfully.
+
+Our first scan ran on a test branch. Use the counts below to compare results.
+
+![GitHub Actions shows a clean live AWS lab scan in Ireland with two expected resources, two live resources, zero findings and one artifact.](screenshots/49-sprint4a3-live-aws-clean-summary.png)
+
+For each new scan, use **Run workflow**. [Re-run all jobs](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs) uses the original revision and branch. Repeat attempts skip Slack.
 
 ### Step 5. Read the scan result
 
@@ -899,7 +932,7 @@ Open `report.md` and look for `No drift detected.` The scan ID changes with each
 
 [Readers of a public repository can download its artifacts](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts). The lab publishes only verified clean files. If the scan finds drift, the summary shows counts only. The runner deletes the temporary state, inventory and detailed findings after the scan.
 
-The six-hour schedule in section 1 applies only to the sample. You can skip the tag test and [connect Slack](#step-7-send-a-live-aws-result-to-slack) after a clean scan.
+After a clean scan, you can skip the tag test and [connect Slack](#step-7-send-a-live-aws-result-to-slack). If you already tested alerts on the default branch, [review the six-hour schedule](#step-8-monitor-the-aws-lab-every-six-hours).
 
 ### Step 6. Test a tag change and restore it
 
@@ -944,21 +977,20 @@ If you added a temporary inline policy for this test, [remove it from the lab us
 
 Use this option for a real lab scan. The `scan` job reads AWS. A separate `notify` job sends the result to Slack. It receives no AWS credentials, state file, resource IDs or tag values.
 
-#### 7a. Allow the lab branch to use Slack
+#### 7a. Limit Slack access to the default branch
 
 1. If you already connected Slack for the sample, reuse the same channel and webhook. Otherwise, complete [the Slack setup](#step-3-connect-slack-optional).
 2. In your repository, open **Settings** → **Environments** → `slack-notifications`.
 3. Under **Environment secrets**, make sure that `SLACK_WEBHOOK_URL` appears. Leave `aws-drift-lab` unchanged.
 4. Under **Deployment branches and tags**, make sure that **Selected branches and tags** is active.
-5. If the lab branch already appears, continue to step 7b. Otherwise, review its workflows before you grant access.
-6. Select **Add deployment branch or tag rule** → **Branch**. Enter the exact branch name from step 3a.
-7. Select **Add rule**. Keep the existing default branch rule.
+5. Make sure that the only allowed branch is the default branch from step 3a.
+6. If a temporary lab rule remains, select **Remove** beside that rule. Keep the default branch rule and webhook.
 
-Our lab branch is `feat/sprint4-aws-integration`. Use your own branch name. Other workflows on an allowed branch can request the same [environment secret](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments).
+Other workflows on an allowed branch can request the same [environment secret](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments).
 
 #### 7b. Start one scan with Slack delivery
 
-If GitHub shows **Run workflow**, use these steps.
+These options apply to one manual run. The [schedule](#step-8-monitor-the-aws-lab-every-six-hours) has its own alert rules.
 
 1. Open **Actions** → **DriftCTL live AWS lab scan** → **Run workflow**.
 2. Choose the branch from step 3a.
@@ -967,19 +999,15 @@ If GitHub shows **Run workflow**, use these steps.
 5. Select **Run workflow**. For later runs, clear the second box to receive only drift and failure alerts.
 
 <details>
-<summary>Start a new run with GitHub CLI if the Run workflow button is missing</summary>
+<summary>Start a new run with GitHub CLI</summary>
 
-After the [first run](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_dispatch), you can start a new scan from your lab branch without another push.
-
-Open PowerShell in your local copy of the lab repository. Replace the branch name below with the one from step 3a. Run these commands to find the workflow ID.
+Open PowerShell in your local copy of the lab repository. Run this command to make sure that you selected the correct repository and default branch.
 
 ```powershell
-$branch = 'feat/sprint4-aws-integration'
-$workflowId = gh workflow list --json id,name,path --jq '.[] | select(.path == ".github/workflows/aws-lab-scan.yml") | .id'
-$workflowId
+gh repo view --json nameWithOwner,defaultBranchRef
 ```
 
-Look for one number. If no number appears, complete [step 4](#step-4-run-the-live-aws-lab-scan) first.
+Compare `nameWithOwner` and the branch name with [step 3g](#3g-prepare-the-workflow-files). If either differs, stop.
 
 Choose one row before you run the command below.
 
@@ -989,45 +1017,17 @@ Choose one row before you run the command below.
 | Send only drift and failure alerts | `true` | `false` |
 | Run the recovery scan without a message | `false` | `false` |
 
-For the drift test, run the command below in the same PowerShell window. For the clean test or recovery scan, first change the values to match the table.
+For the first clean test, run this command in the same PowerShell window. For another test, first change the two values to match the table. If your default branch differs, replace `main`.
 
 ```powershell
-gh workflow run $workflowId --ref $branch -f send_slack=true -f notify_clean=false
+gh workflow run aws-lab-scan.yml --ref main -f send_slack=true -f notify_clean=true
 ```
 
 Open the link that GitHub CLI returns or find the new run under **Actions** → **DriftCTL live AWS lab scan**.
 
 </details>
 
-<details>
-<summary>Request a Slack message when you push a reviewed lab change</summary>
-
-Use this option only if you already plan to push a change.
-
-In your local repository, switch to the allowed lab branch. The example below assumes that you updated the workflow and its two scripts. If your changes differ, stage only the files you reviewed.
-
-Run the following commands in PowerShell from the repository root.
-
-```powershell
-git branch --show-current
-git add -- .github/workflows/aws-lab-scan.yml scripts/aws_lab_scan.py scripts/slack_notify.py
-git diff --cached
-```
-
-Make sure that you are on the allowed branch. Review the changes that Git lists. The text `[live-slack]` in the last commit message requests one message, even for a clean scan.
-
-Run the following commands to commit and push the reviewed changes.
-
-```powershell
-git commit -m "ci: test live AWS lab delivery [live-slack]"
-git push origin HEAD
-```
-
-Open **Actions** → **DriftCTL live AWS lab scan** and select the new run. A push that changes only documentation cannot start this workflow. Without `[live-slack]`, a push that starts a scan skips Slack.
-
-</details>
-
-#### 7c. Check the result and remove temporary access
+#### 7c. Confirm delivery
 
 1. In GitHub Actions, open the run from step 7b and select **Summary**.
 2. For the clean test, look for a green check mark beside both `scan` and `notify`.
@@ -1056,7 +1056,7 @@ GitHub skips Slack on repeat attempts of the same run. If delivery fails, [check
 
 ##### Test a live drift alert (optional)
 
-If you skip this test, [remove temporary Slack access](#remove-temporary-slack-access).
+If you skip this test, [review the schedule](#step-8-monitor-the-aws-lab-every-six-hours).
 
 Use only the lab security group. Make sure that the lab operator can change and restore its `Name` tag. If you removed that permission in step 6, ask your AWS administrator to grant it again for this test.
 
@@ -1088,13 +1088,86 @@ Restore the original tag even if the scan fails or Slack receives no message.
 
    ![GitHub Actions shows zero findings, a skipped notify job and one clean artifact.](screenshots/56-sprint4a3-live-aws-clean-after-slack-test.png)
 
-##### Remove temporary Slack access
+### Step 8. Monitor the AWS lab every six hours
 
-If you added a temporary branch rule, remove it after the test, even if the run failed.
+> [!IMPORTANT]
+> The schedule is off by default. You can complete step 8a and stop there. Only step 8b turns on recurring scans and Slack alerts.
 
-1. Open **Settings** → **Environments** → `slack-notifications`.
-2. Under **Deployment branches and tags**, select **Remove** beside the temporary lab branch only.
-3. Make sure that the default branch and `SLACK_WEBHOOK_URL` remain in place.
+The [live workflow](../.github/workflows/aws-lab-scan.yml) reads the same two AWS resources as a manual scan. GitHub runs it even when your computer is off. The sample schedule and `DRIFTCTL_SAMPLE_SLACK` setting have no effect on this workflow.
+
+| Result | What appears in GitHub | What goes to Slack |
+| --- | --- | --- |
+| Clean | Zero findings. The report and audit log stay available for seven days. | No message. |
+| Drift detected | The summary shows counts. Detailed findings stay private. | One alert with counts and a link to the run. |
+| Scan failed | The failed step shows where the scan stopped. | One failure alert with a link to the run. |
+
+Each new scan can report the same unresolved drift. GitHub skips delivery for canceled runs, skipped scans and repeat attempts of the same run.
+
+#### 8a. Prepare the default branch
+
+1. Make sure that the [workflow files](#3g-prepare-the-workflow-files) are on your default branch, usually `main`.
+2. If you tested on a temporary branch, [move access to the default branch](#move-an-existing-lab-to-the-default-branch).
+3. Run the [access test](#3h-test-aws-access) and the [manual scan](#step-4-run-the-live-aws-lab-scan) on that branch.
+4. Look for two expected resources, two live resources and zero findings. Investigate any differences before continuing.
+5. [Connect Slack and send one clean confirmation](#step-7-send-a-live-aws-result-to-slack). Make sure that it reaches the correct channel. If the webhook is missing, the alert job will fail.
+6. Open `.github/workflows/aws-lab-scan.yml`. Find these two lines just above `permissions:`.
+
+   ```yaml
+     # schedule:
+     #   - cron: '17 */6 * * *'
+   ```
+
+Leave both `#` symbols in place until you want monitoring to start. Manual scans remain available.
+
+#### 8b. Turn on the schedule when ready
+
+1. In GitHub, open [aws-lab-scan.yml](../.github/workflows/aws-lab-scan.yml) in your own repository. Select the pencil icon.
+2. Replace the two commented lines from step 8a with the lines below. Align `schedule` with `workflow_dispatch` under the existing `on:` key.
+
+   ```yaml
+     schedule:
+       - cron: '17 */6 * * *'
+   ```
+
+3. Keep `workflow_dispatch` and its inputs. Leave the separate sample workflow unchanged.
+4. Review the change and save it to your default branch through your usual review process.
+
+The `cron` line sets four daily start times in UTC. If your clocks change for daylight saving time, your local scan times will change too.
+
+| Time zone | First scan | Second scan | Third scan | Fourth scan |
+| --- | --- | --- | --- | --- |
+| UTC | 00:17 | 06:17 | 12:17 | 18:17 |
+| West Africa Time (UTC+1) | 01:17 | 07:17 | 13:17 | 19:17 |
+
+Minute 17 avoids the start of the hour, when GitHub is often busy. [Scheduled runs](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule) can start late or be dropped during heavy load.
+
+#### 8c. Verify the first scheduled scan
+
+1. After the next start time, open **Actions** → **DriftCTL live AWS lab scan**.
+2. Look for the **Schedule** event on the default branch. A manual run does not confirm the schedule.
+3. Open **Summary** and compare the counts with your last manual scan.
+4. For a clean scan, look for one artifact and a skipped `notify` job. For drift or failure, follow the Slack link back to this run.
+
+<details>
+<summary>List scheduled scans with GitHub CLI</summary>
+
+From your local repository, run this command in PowerShell to see the last four scheduled runs.
+
+```powershell
+gh run list --workflow aws-lab-scan.yml --event schedule --limit 4 --json startedAt,headBranch,status,conclusion,url
+```
+
+Look for your default branch and the start time under `startedAt`. Open the returned `url` to read the scan summary. If the list is empty, see [scheduling errors](#scheduling-errors).
+
+</details>
+
+#### 8d. Pause monitoring
+
+1. Open `.github/workflows/aws-lab-scan.yml` and restore the two commented lines from step 8a.
+2. Keep `workflow_dispatch` unchanged. Save the reviewed change to your default branch.
+3. Open **Actions** and make sure that **Run workflow** remains available. Review any runs already in progress.
+
+Pause the schedule before removing the lab resources or closing the AWS account.
 
 <a name="troubleshooting"></a>
 
@@ -1119,6 +1192,8 @@ If AWS denies `AssumeRoleWithWebIdentity`, compare the role ARN, subject, branch
 
 | Symptom | What to do |
 | --- | --- |
+| The live workflow or **Run workflow** button is missing | Make sure that the workflow file is on the default branch and you have write access. [Review step 3g](#3g-prepare-the-workflow-files). |
+| GitHub skipped the live scan | Compare the repository and branch in `jobs.scan.if` with the run. Start a new manual run on the default branch. |
 | Terraform cannot read the state | Make sure that the key matches the role policy and the bucket belongs to the role account. Use the locked provider for Linux. |
 | The job cannot identify both lab resources | Compare the state addresses and project tags with the example from step 2. Do not replace an existing state file. |
 | No artifact after a live run | Open the summary. The lab uploads evidence only for a clean scan. A failed job or detected drift produces no download. |
@@ -1154,24 +1229,20 @@ Make sure that the ARN ends in `:user/driftctl-lab-admin`. If the profile does n
 
 | Symptom | What to do |
 | --- | --- |
-| GitHub skipped `notify` for the lab | This is expected during the recovery scan. To receive a clean result in Slack, [start a new run](#7b-start-one-scan-with-slack-delivery) with both boxes selected. Repeat attempts skip delivery. |
-| GitHub blocked `notify` for the lab branch | Review the branch rule in [step 7a](#7a-allow-the-lab-branch-to-use-slack). Keep the AWS role unchanged. |
+| GitHub skipped `notify` for the lab | Clean scheduled scans and repeat attempts skip Slack. For a clean confirmation, [start a manual run](#7b-start-one-scan-with-slack-delivery) with both boxes selected. |
+| GitHub blocked `notify` | Review the default branch rule in [step 7a](#7a-limit-slack-access-to-the-default-branch). Keep the AWS role unchanged. |
 | GitHub skipped `notify` for a sample | For manual runs, repeat [step 4](#step-4-send-test-notifications) on the default branch. For `clean`, select both boxes. For [scheduled samples](#optional-schedule-the-sample-scan-every-six-hours), set `DRIFTCTL_SAMPLE_SLACK` to `true`. |
 | Missing or invalid webhook | Make sure that `slack-notifications` contains the environment secret `SLACK_WEBHOOK_URL` for your channel. |
 | Slack delivery failed or remains uncertain | Look in the channel before you retry. The sender makes one attempt to avoid duplicates. For the live lab, only clean scans offer a download. |
 
 ### Scheduling errors
 
-The [optional sample schedule](#optional-schedule-the-sample-scan-every-six-hours) runs only the clean sample. If you see a clean report every six hours, the sample schedule works. It cannot show changes in your AWS account.
-
-If no scheduled run appears, follow these steps.
-
-1. Open the workflow file on your default branch.
-2. Compare both schedule lines with the [schedule example](#optional-schedule-the-sample-scan-every-six-hours). Match the indentation and remove both `#` symbols.
-3. Open **Actions** → **DriftCTL sample scan**. If GitHub disabled the workflow, enable it again.
-4. After the next scheduled time, look for a run with the **Schedule** event.
-
-GitHub can disable schedules after 60 days of inactivity in public repositories.
+| Symptom | What to do |
+| --- | --- |
+| Only the clean sample runs | The [sample schedule](#optional-schedule-the-sample-scan-every-six-hours) reads sample files. For live AWS monitoring, use [step 8](#step-8-monitor-the-aws-lab-every-six-hours) in `aws-lab-scan.yml`. |
+| No scheduled run appears | Look on the default branch. If both lines still start with `#`, the schedule is off. If enabled, compare the indentation with step 8b and allow for delays. |
+| A run waits for approval | Review the environment's protection rules with your administrator. Keep the branch restrictions in place. |
+| Runs stopped in a public repository | [GitHub disables scheduled workflows after 60 days without repository activity](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule). If you still want monitoring, open **Actions**, select the workflow and choose **Enable workflow**. |
 
 ### Report and audit log errors
 

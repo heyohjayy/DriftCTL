@@ -265,7 +265,7 @@ The [backend test](../GITHUB_ACTIONS.md#test-the-connection) ran before the lab 
 
 ## Sprint 4A.3 - GitHub OIDC Authentication
 
-These screenshots follow [the GitHub and AWS setup instructions](../GITHUB_ACTIONS.md#step-3-configure-github-authentication-with-aws). They show the configuration before the first access test.
+These screenshots show our first [GitHub and AWS access test](../GITHUB_ACTIONS.md#step-3-configure-github-authentication-with-aws). We used a temporary branch. For the live workflow, use your default branch in both GitHub and the AWS trust policy.
 
 ### 43 - GitHub Environment Branch Rule
 
@@ -298,6 +298,8 @@ These screenshots follow [the GitHub and AWS setup instructions](../GITHUB_ACTIO
 ![GitHub lists AWS_ROLE_ARN and TF_STATE_BUCKET under Environment variables and shows no environment secrets.](47-sprint4a3-github-environment-variables.png)
 
 ## Sprint 4A.3 - Live AWS Lab Scan
+
+Screenshots 48 to 56 show earlier lab runs and Slack tests. To verify a [scheduled run](../GITHUB_ACTIONS.md#step-8-monitor-the-aws-lab-every-six-hours), look for the **Schedule** event on the default branch.
 
 ### 48 - Clean AWS Lab Report
 
@@ -337,7 +339,7 @@ After we [restored the original tag](../GITHUB_ACTIONS.md#restore-the-tag-and-re
 
 `52-sprint4a3-live-aws-slack-workflow.jpg`
 
-In [this GitHub Actions run](https://github.com/heyohjayy/DriftCTL/actions/runs/51577794885), the `scan` job compared the lab resources with Terraform state. The `notify` job sent the result to Slack. See [how to confirm delivery](../GITHUB_ACTIONS.md#7c-check-the-result-and-remove-temporary-access).
+In [this GitHub Actions run](https://github.com/heyohjayy/DriftCTL/actions/runs/51577794885), the `scan` job compared the lab resources with Terraform state. The `notify` job sent the result to Slack. See [how to confirm delivery](../GITHUB_ACTIONS.md#7c-confirm-delivery).
 
 ![GitHub Actions shows that scan and notify succeeded and that the run produced one artifact.](52-sprint4a3-live-aws-slack-workflow.jpg)
 

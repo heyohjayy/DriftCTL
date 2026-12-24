@@ -1,14 +1,6 @@
 name: DriftCTL live AWS lab scan
 
 on:
-  # Bootstrap the lab on its restricted branch before manual dispatch is available on main.
-  push:
-    branches: ['feat/sprint4-aws-integration']
-    paths:
-      - .github/workflows/aws-lab-scan.yml
-      - scripts/aws_lab_scan.py
-      - scripts/slack_notify.py
-      - infra/terraform/aws-lab-scan/**
   workflow_dispatch:
     inputs:
       send_slack:
@@ -19,6 +11,9 @@ on:
         description: Also send a confirmation when the live scan is clean
         type: boolean
         default: false
+  # Keep both lines commented until a manual scan and Slack test pass on main.
+  # schedule:
+  #   - cron: '17 */6 * * *'
 
 permissions: {}
 
@@ -28,7 +23,9 @@ concurrency:
 
 jobs:
   scan:
-    if: github.repository == 'heyohjayy/DriftCTL' && github.ref == 'refs/heads/feat/sprint4-aws-integration'
+    if: >-
+      github.repository == 'heyohjayy/DriftCTL' && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule')
     environment: aws-drift-lab
     outputs:
       result: ${{ steps.scan.outputs.result }}
@@ -104,14 +101,16 @@ jobs:
 
   notify:
     needs: scan
-    # The lab is still on a feature branch. A marked push is a one-time
-    # alternative to manual dispatch until the workflow reaches the default branch.
+    # Scheduled scans alert on drift or failure. Clean confirmations are manual only.
+    # A skipped scan (for example, on another branch) cannot reach the webhook.
     if: >-
-      ${{ !cancelled() && github.run_attempt == 1 &&
-          (needs.scan.result == 'success' || needs.scan.result == 'failure') &&
-          ((github.event_name == 'push' && contains(github.event.head_commit.message, '[live-slack]')) ||
-           (github.event_name == 'workflow_dispatch' && inputs.send_slack &&
-            (needs.scan.result == 'failure' || needs.scan.outputs.result == 'drift' || inputs.notify_clean))) }}
+      ${{ !cancelled() && github.run_attempt == '1' &&
+          (github.event_name == 'schedule' ||
+           (github.event_name == 'workflow_dispatch' && inputs.send_slack)) &&
+          (needs.scan.result == 'failure' ||
+           (needs.scan.result == 'success' && needs.scan.outputs.result == 'drift') ||
+           (needs.scan.result == 'success' && needs.scan.outputs.result == 'clean' &&
+            github.event_name == 'workflow_dispatch' && inputs.notify_clean)) }}
     runs-on: ubuntu-latest
     timeout-minutes: 3
     environment: slack-notifications
