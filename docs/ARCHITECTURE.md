@@ -4,16 +4,16 @@ DriftCTL is a local, read-only comparison engine. It compares the infrastructure
 
 ## Remote state and live monitoring
 
-The [AWS lab workflow](../.github/workflows/aws-lab-scan.yml) compares the VPC and security group recorded in S3 with their current AWS settings. The [sample workflow](../examples/drift-monitor.yml) uses sample files. Each workflow has its own schedule, off by default.
+The [AWS lab workflow](../.github/workflows/aws-lab-scan.yml) compares the VPC and security group recorded in S3 with their current AWS settings. The [sample workflow](../examples/drift-monitor.yml) uses sample files. Its separate schedule stays off by default.
 
-The live scan accepts manual runs and an [optional six-hour schedule](GITHUB_ACTIONS.md#step-8-monitor-the-aws-lab-every-six-hours) on `main`. The workflow, GitHub environment and AWS role must all allow the same repository branch. Pushes and pull requests never start the live scan. Manual and scheduled runs share one queue so a new run cannot interrupt a scan in progress.
+GitHub runs the live scan [every six hours](GITHUB_ACTIONS.md#step-8-monitor-the-aws-lab-every-six-hours) on `main`. You can also start it manually. The workflow, GitHub environment and AWS role must all allow the same repository branch. Pushes and pull requests never start the live scan. Manual and scheduled runs share one queue so a new run cannot interrupt a scan in progress.
 
 ```mermaid
 flowchart TD
     T["Lab operator runs Terraform"] -->|Creates the network| AWS["AWS in Ireland"]
     T -->|Saves state| S["Private S3 bucket"]
     M["Manual run on main"] --> G["Scan in aws-drift-lab"]
-    H["Every six hours on main, off by default"] --> G
+    H["Every six hours on main"] --> G
     G -->|OpenID Connect| R["AWS read-only role"]
     R -->|Temporary credentials| J["GitHub runner"]
     J -->|GetObject for one key| S
@@ -36,7 +36,7 @@ Raw state, inventory and detailed findings stay on the temporary runner. The job
 
 The [Slack job](GITHUB_ACTIONS.md#step-7-send-a-live-aws-result-to-slack) runs separately from the AWS job. Only the delivery step receives the webhook. A manual run sends alerts only when requested. A clean confirmation requires both manual options.
 
-Once enabled, each scheduled run sends one alert for drift or a failed scan. Clean scans save the report and audit log for seven days and skip Slack. Drift alerts include counts and a run link. Failure alerts link to the run without reporting partial counts. Canceled runs, skipped scans and repeat attempts skip delivery.
+Each scheduled run sends one alert for drift or a failed scan. Clean scans save the report and audit log for seven days and skip Slack. Drift alerts include counts and a run link. Failure alerts link to the run without reporting partial counts. Canceled runs, skipped scans and repeat attempts skip delivery.
 
 ## Design Goals
 

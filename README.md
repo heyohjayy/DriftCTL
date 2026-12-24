@@ -39,7 +39,7 @@ The tool compares Terraform's recorded expected state with live AWS inventory, i
 Choose where to run DriftCTL and what to compare.
 
 - **Manual scanning.** [Scan from your computer](docs/USAGE.md#6-choose-your-first-scan). On Windows, macOS or Linux, compare your applied Terraform state with live AWS resources. You can also try the offline example without AWS.
-- **Team automation.** [Run DriftCTL with GitHub Actions](docs/GITHUB_ACTIONS.md). Try the [sample scan](docs/GITHUB_ACTIONS.md#1-run-a-dry-scan-with-github-actions) without AWS, or [scan the live AWS lab](docs/GITHUB_ACTIONS.md#2-scan-the-live-aws-lab) in Ireland. The live scan compares one VPC and one security group with Terraform state in S3. Start it manually, [test Slack delivery](docs/GITHUB_ACTIONS.md#step-7-send-a-live-aws-result-to-slack), then [set up six-hour monitoring](docs/GITHUB_ACTIONS.md#step-8-monitor-the-aws-lab-every-six-hours). The schedule is off by default.
+- **Team automation.** [Run DriftCTL with GitHub Actions](docs/GITHUB_ACTIONS.md). Try the [sample scan](docs/GITHUB_ACTIONS.md#1-run-a-dry-scan-with-github-actions) without AWS. This repository [scans the live AWS lab](docs/GITHUB_ACTIONS.md#2-scan-the-live-aws-lab) in Ireland every six hours. It compares one VPC and one security group with Terraform state in S3. In your own repository, [start with manual scans](docs/GITHUB_ACTIONS.md#3g-prepare-the-workflow-files) and [test Slack delivery](docs/GITHUB_ACTIONS.md#step-7-send-a-live-aws-result-to-slack) before you [enable the schedule](docs/GITHUB_ACTIONS.md#step-8-monitor-the-aws-lab-every-six-hours).
 
 The [validation guide](docs/VALIDATION.md) shows how we tested detection in a non-production environment. You can skip these tests.
 
