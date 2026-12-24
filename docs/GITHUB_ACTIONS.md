@@ -7,7 +7,7 @@ Try DriftCTL without AWS in section 1. For a live scan of the two Terraform reso
 | Try a scan and see a Slack alert without AWS | [Run a dry scan with sample data](#1-run-a-dry-scan-with-github-actions) |
 | Scan the live AWS lab in Ireland | [Set up the lab](#2-scan-the-live-aws-lab) or [run the scan again](#step-4-run-the-live-aws-lab-scan). |
 | Send a live AWS result to Slack | [Connect the lab to Slack](#step-7-send-a-live-aws-result-to-slack) after the first successful scan. Then [test a drift alert](#test-a-live-drift-alert-optional). |
-| Monitor the AWS lab every six hours | [Prepare, enable or pause live monitoring](#step-8-monitor-the-aws-lab-every-six-hours). The schedule is off by default. |
+| Monitor the AWS lab every six hours | [Prepare, enable or pause live monitoring](#step-8-monitor-the-aws-lab-every-six-hours). This repository schedules live scans on `main`. |
 | Find out why a run failed or a message did not arrive | [Troubleshooting](#3-troubleshooting) |
 
 ## 1. Run a dry scan with GitHub Actions
@@ -331,7 +331,7 @@ In the DriftCTL repository, use [Drift monitor (offline)](../.github/workflows/d
 ## 2. Scan the live AWS lab
 
 > [!IMPORTANT]
-> The live scan covers one Terraform-managed VPC and one security group in Ireland. Start with a manual scan. Both Slack options and the [six-hour schedule](#step-8-monitor-the-aws-lab-every-six-hours) are off by default.
+> The live scan covers one Terraform-managed VPC and one security group in Ireland. This repository schedules live scans every six hours. In your own copy, [turn off the schedule](#3g-prepare-the-workflow-files) before your first manual scan. Both manual Slack options start unchecked.
 > The sample schedule in section 1 only repeats the clean sample. It cannot start a live AWS scan.
 
 ### How live monitoring works
@@ -858,7 +858,7 @@ Start with a reviewed copy of this project in your own repository. The live work
 2. Find `jobs.verify.if` in `aws-oidc-test.yml` and `jobs.scan.if` in `aws-lab-scan.yml`.
 3. In both conditions, replace `heyohjayy/DriftCTL` with your own `OWNER/REPOSITORY`.
 4. If your default branch differs from `main`, replace `refs/heads/main` in both conditions. Keep the `refs/heads/` prefix.
-5. In `aws-lab-scan.yml`, leave the two lines below commented out. The `#` tells GitHub to ignore each line.
+5. In your copy of `aws-lab-scan.yml`, find `schedule` and `cron` above `permissions:`. Before you save, make both lines match the example below. The `#` tells GitHub to ignore each line.
 
    ```yaml
      # schedule:
@@ -1091,7 +1091,7 @@ Restore the original tag even if the scan fails or Slack receives no message.
 ### Step 8. Monitor the AWS lab every six hours
 
 > [!IMPORTANT]
-> The schedule is off by default. You can complete step 8a and stop there. Only step 8b turns on recurring scans and Slack alerts.
+> The live schedule is active on `main` in `heyohjayy/DriftCTL`. For a new lab, keep it off as shown in [step 3g](#3g-prepare-the-workflow-files). Complete step 8a before you enable it in step 8b.
 
 The [live workflow](../.github/workflows/aws-lab-scan.yml) reads the same two AWS resources as a manual scan. GitHub runs it even when your computer is off. The sample schedule and `DRIFTCTL_SAMPLE_SLACK` setting have no effect on this workflow.
 
@@ -1110,7 +1110,7 @@ Each new scan can report the same unresolved drift. GitHub skips delivery for ca
 3. Run the [access test](#3h-test-aws-access) and the [manual scan](#step-4-run-the-live-aws-lab-scan) on that branch.
 4. Look for two expected resources, two live resources and zero findings. Investigate any differences before continuing.
 5. [Connect Slack and send one clean confirmation](#step-7-send-a-live-aws-result-to-slack). Make sure that it reaches the correct channel. If the webhook is missing, the alert job will fail.
-6. Open `.github/workflows/aws-lab-scan.yml`. Find these two lines just above `permissions:`.
+6. In your copy of `.github/workflows/aws-lab-scan.yml`, make sure that the two lines above `permissions:` match this example.
 
    ```yaml
      # schedule:
