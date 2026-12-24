@@ -5,7 +5,7 @@ Choose the sample workflow to try DriftCTL without AWS. If you already manage AW
 | Goal | Where to start |
 | --- | --- |
 | Try a scan and see a Slack alert without AWS | [Run a dry scan with sample data](#1-run-a-dry-scan-with-github-actions) |
-| Prepare to monitor your own Terraform-managed resources | [Set up live AWS monitoring](#2-monitor-live-aws-infrastructure-every-six-hours). You can set up remote state and [GitHub access to AWS](#step-3-configure-github-authentication-with-aws). The live workflow is still in development. |
+| Scan the live AWS lab in Ireland | [Set up the lab](#2-scan-the-live-aws-lab) or [run the scan again](#step-4-run-the-live-aws-lab-scan). |
 | Find out why a run failed or a message did not arrive | [Troubleshooting](#3-troubleshooting) |
 
 ## 1. Run a dry scan with GitHub Actions
@@ -324,15 +324,17 @@ In the DriftCTL repository, use [Drift monitor (offline)](../.github/workflows/d
 
 </details>
 
-## 2. Monitor live AWS infrastructure every six hours
+<a name="2-monitor-live-aws-infrastructure-every-six-hours"></a>
+
+## 2. Scan the live AWS lab
 
 > [!IMPORTANT]
-> You can configure remote state and GitHub access to AWS now. The live GitHub Actions workflow and its six-hour schedule are still in development.
+> The live scan covers one Terraform-managed VPC and one security group in Ireland. Slack and scheduling are off.
 > The sample workflow always reads sample files, even if you configure S3 or turn on its schedule.
 
 ### How live monitoring works
 
-The planned workflow will run every six hours on GitHub. It will read Terraform state and request the current resource settings from AWS. DriftCTL will compare the two, save a report and audit log, and send alerts to Slack if you enable them.
+GitHub reads the lab state from S3. It asks AWS for the current settings of both resources. DriftCTL compares the results and writes a report and an audit log. The lab workflow can run while your computer is off.
 
 You can skip the dry scan. To [scan your AWS resources from your computer](USAGE.md#6-choose-your-first-scan) today, follow option C in the usage guide.
 
@@ -340,37 +342,37 @@ You can skip the dry scan. To [scan your AWS resources from your computer](USAGE
 
 Terraform state records the resources that Terraform manages and their last recorded values. A live scan compares that record with what AWS reports now. The `.tf` files describe what you want, which can include changes that you have not applied.
 
-A GitHub-hosted runner is a temporary computer that runs your workflow. It cannot read a state file stored only on your laptop. With remote state, the planned workflow can read the same record as your team, even when your laptop is off.
+A GitHub-hosted runner is a temporary computer that runs your workflow. It cannot read a state file stored only on your laptop. With remote state, the workflow can read the same record as your team, even when your laptop is off.
 
 ### Why we use a private S3 bucket
 
 A backend is where Terraform stores state. We chose S3 for this lab because it supports version history and Terraform file locks. Version history lets an administrator recover an earlier state. A lock prevents two Terraform runs from writing at the same time.
 
-Keep the bucket private. [State can contain passwords and other sensitive values](https://developer.hashicorp.com/terraform/language/manage-sensitive-data). Keep raw state out of Git, workflow logs, artifacts, and Slack. See [how the planned live scan works](ARCHITECTURE.md#remote-state-and-live-monitoring).
+Keep the bucket private. [State can contain passwords and other sensitive values](https://developer.hashicorp.com/terraform/language/manage-sensitive-data). Keep raw state out of Git, workflow logs, artifacts, and Slack. See [how the live scan works](ARCHITECTURE.md#remote-state-and-live-monitoring).
 
 ### How to reuse an existing remote backend
 
 | Where is your state? | What to do |
 | --- | --- |
 | On your computer | You can [scan locally](USAGE.md#6-choose-your-first-scan). For automation, plan a separate migration with your team. |
-| In an existing remote backend | Reuse it if the runner can sign in and read the correct state with Terraform. Use the same Terraform directory and workspace. You can skip the S3 setup. |
+| In an existing remote backend | Keep your backend. The included lab workflow requires the S3 layout below. For a different project, use [local scanning](USAGE.md#6-choose-your-first-scan). |
 | No state yet | [Set up a private S3 bucket](#set-up-private-s3-state-for-a-new-lab) before you create resources. |
 
 ### What you need for live monitoring
 
 | Item | When you need it |
 | --- | --- |
-| Terraform directory and workspace | Identify the environment you want to scan. For an existing project, use the same directory and workspace that your team uses. |
-| Remote state | Use an existing backend that the runner can reach, or follow the new lab setup below. |
+| Terraform directory and workspace | Use a dedicated directory for the lab. Keep Terraform in its default workspace. |
+| Remote state | Use the lab S3 bucket from step 1. Keep the state file private. |
 | [Terraform 1.10 or later](https://github.com/hashicorp/terraform/releases/tag/v1.10.0), AWS CLI v2 with `aws login`, and PowerShell | Use these tools for the S3 lab example on Windows. |
 | AWS administrator and lab operator | For a new lab, the administrator creates the bucket and grants access. The operator runs Terraform in the same account. |
 | GitHub repository with Actions enabled and GitHub CLI | A repository administrator sets the branch rule and looks up the repository identity in step 3. |
-| Separate read-only AWS role | The live scan will use this role to read state and AWS resources. |
-| Slack app and private channel | Optional. Use these if you want to receive live alerts. |
+| Separate read-only AWS role | The live scan uses this role to read state and AWS resources. |
+| Lab state | Use the default workspace, the key `development/terraform.tfstate` and the two resources from step 2. |
 
 ### Step 1. Configure remote Terraform state
 
-If you already use a compatible remote backend, keep it. Record the project directory, workspace and state location for the scan. Skip the new lab instructions in steps 1 and 2. See [how to configure GitHub access to AWS](#step-3-configure-github-authentication-with-aws).
+If you already created this lab and saved its state in S3, skip to [GitHub access to AWS](#step-3-configure-github-authentication-with-aws). Keep this lab separate from existing infrastructure.
 
 #### Set up private S3 state for a new lab
 
@@ -407,7 +409,7 @@ Leave the bucket empty. Terraform creates the state file when it needs to save s
 
 #### Give the lab operator access
 
-This policy allows Terraform to list names in one dedicated bucket and read or write one state file. It allows deletion only for the temporary lock file. Use this policy for the operator only. The planned GitHub scan uses a separate read-only role. See [Terraform S3 permissions](https://developer.hashicorp.com/terraform/language/backend/s3#permissions-required).
+This policy allows Terraform to list names in one dedicated bucket and read or write one state file. It allows deletion only for the temporary lock file. Use this policy for the operator only. The GitHub lab scan uses a separate read-only role. See [Terraform S3 permissions](https://developer.hashicorp.com/terraform/language/backend/s3#permissions-required).
 
 1. In [IAM](https://console.aws.amazon.com/iam/), select **Policies** → **Create policy** → **JSON** as the administrator.
 2. Replace the editor contents with the policy below.
@@ -580,7 +582,7 @@ Expect `No changes.` The directory contains only `backend.tf`, so Terraform has 
 
 #### Lab example: a VPC and a security group
 
-Skip this example if your team already has resources in remote state. Continue to [GitHub authentication with AWS](#step-3-configure-github-authentication-with-aws).
+If both lab resources already exist in the state file, skip this example. Continue to [GitHub authentication with AWS](#step-3-configure-github-authentication-with-aws).
 
 Use a test account for this example. Terraform will create a virtual private cloud (VPC) and a closed security group with no attached instances. The operator needs separate permission to create, tag, read and remove those resources. The S3 policy above only grants access to state and its lock.
 
@@ -589,7 +591,7 @@ Use a test account for this example. Terraform will create a virtual private clo
 1. Open the [Terraform network example](../examples/live-usage/driftctl-example-security-group.tf) and review its two resource definitions.
 2. In the development directory, create `main.tf` beside `backend.tf`.
 3. Copy the entire example into `main.tf`.
-4. In the `aws_region` variable, change `default` from `"us-east-1"` to `"eu-west-1"`. The provider uses this value for the network.
+4. Set the default for `aws_region` to `"eu-west-1"`. In `required_providers`, replace `">= 5.0"` with `"= 5.100.0"` to match the lab runner.
 5. Save `main.tf`. Keep `backend.tf` unchanged.
 
 In the same PowerShell window, run this command to install the AWS provider that `main.tf` requires.
@@ -830,20 +832,63 @@ Look for both names under **Environment variables**. Leave **Environment secrets
 
 ![GitHub lists AWS_ROLE_ARN and TF_STATE_BUCKET under Environment variables and shows no environment secrets.](screenshots/47-sprint4a3-github-environment-variables.png)
 
-The next step is a read-only test from GitHub Actions. The job must obtain temporary credentials, find the state file and read the lab network details. Saving the variables alone does not test access.
+#### 3g. Review the access test
 
-### Steps 4 to 9. Live workflow setup and validation
+Open the [OIDC test run](https://github.com/heyohjayy/DriftCTL/actions/runs/51566757549) and select **verify**. The [test workflow](../.github/workflows/aws-oidc-test.yml) checks the role, state file size and network resources. The live scan below also reads the state contents and compares them with AWS.
 
-The table describes the planned workflow. The sample workflow still runs only on sample data.
+### Step 4. Run the live AWS lab scan
 
-| Step | What the live workflow will need |
+This example covers exactly the VPC and security group from step 2. It reads `development/terraform.tfstate` and queries the two resource IDs in `eu-west-1`. The scan excludes other resources, including EC2 instances. A changed tag stays visible because the scan looks up each resource by ID.
+
+#### Run the scan again in the DriftCTL lab
+
+1. Open the [successful live lab run](https://github.com/heyohjayy/DriftCTL/actions/runs/51568434744) while signed in to GitHub.
+2. If you have write access, select **Re-run all jobs** and confirm.
+3. Open the latest attempt and select **scan**.
+4. Look for a green check beside **Compare the S3 state with the live VPC and security group**.
+5. Open **Summary** to see the counts for the new run.
+
+GitHub reuses the workflow code from that run. [Re-runs are available for 30 days](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs). Each attempt reads the current state and AWS resources. The lab workflow has no timer and sends no Slack messages.
+
+#### Set up the same lab in another repository
+
+Use this workflow only with the two-resource lab from step 2. The live example depends on the DriftCTL code. Start with a copy of this project that includes the files below. The standalone sample YAML only runs offline scans.
+
+| File or directory | What the job uses it for |
 | --- | --- |
-| 4. Add the live monitoring workflow | The workflow will use your Terraform directory, workspace, backend and AWS Region. |
-| 5. Configure Slack notifications | If you want alerts, the notification job will use a private channel and a webhook stored in GitHub. |
-| 6. Run your first live scan manually | The first run will test access to the intended state and AWS account before you enable the schedule. |
-| 7. Verify reports and notifications | Compare the report and audit log with the findings and any Slack message. |
-| 8. Enable automatic scans every six hours | Enable the live schedule only after the manual scan succeeds and you review its results. |
-| 9. Compare your results with live screenshots | We will add screenshots after we test the live workflow against AWS. |
+| [aws-lab-scan.yml](../.github/workflows/aws-lab-scan.yml) | Starts the job, requests AWS credentials and uploads clean results. |
+| [aws_lab_scan.py](../scripts/aws_lab_scan.py) | Reads the state, queries AWS, runs DriftCTL and verifies the evidence. |
+| [Terraform provider files](../infra/terraform/aws-lab-scan/) | Install the AWS provider version that reads the lab state. |
+| [pyproject.toml](../pyproject.toml) and [src/driftctl](../src/driftctl/) | Install the scanner from the same revision as the workflow. |
+
+> [!NOTE]
+> GitHub can show the role ARN and bucket name in the job log. Use a dedicated test account. Never enter AWS access keys in these variables.
+
+1. Review the code. Complete steps 1 to 3f with your own values.
+2. Open `.github/workflows/aws-lab-scan.yml` in your checkout.
+3. In `jobs.scan.if`, replace `heyohjayy/DriftCTL` with your repository owner and name.
+4. In `on.push.branches` and `jobs.scan.if`, replace `feat/sprint4-aws-integration` with the branch from step 3a. Keep `refs/heads/` in the second value.
+5. Make sure that the environment and AWS trust policy allow that same branch.
+6. Review and commit the workflow changes. Push them to the allowed branch.
+7. Open **Actions** → **DriftCTL live AWS lab scan** and select the new run.
+
+A push starts the scan only when it changes the live YAML, the lab script or the provider directory. GitHub shows **Run workflow** after the workflow reaches the [default branch](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_dispatch). The branch restrictions still apply.
+
+### Step 5. Read the scan result
+
+The [first clean run](https://github.com/heyohjayy/DriftCTL/actions/runs/51568434744) reported two expected resources, two live resources and zero findings.
+
+| Result | What to look for |
+| --- | --- |
+| Clean | The report shows two expected resources, two live resources and zero findings. |
+| Drift detected | The summary shows the number of findings. A successful job means that the comparison finished. |
+| Failed | Open the failed step. A failed scan cannot establish that the resources match. |
+
+For a clean run, open **Summary** → **Artifacts**. Download `driftctl-aws-lab-<run ID>-<attempt>` within seven days. Extract the ZIP and compare the scan ID in `report.md` with the first event in `events.jsonl`.
+
+[Readers of a public repository can download its artifacts](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts). The lab publishes only verified clean files. If the scan finds drift, the summary shows counts only. The runner deletes the temporary state, inventory and detailed findings after the scan.
+
+The six-hour schedule in section 1 applies only to the sample. Keep live scheduling and Slack off during this lab.
 
 <a name="troubleshooting"></a>
 
@@ -863,6 +908,14 @@ A clean scan returns exit code `0`. Drift returns `2`. The workflow accepts drif
 ### GitHub cannot use the AWS role
 
 If AWS denies `AssumeRoleWithWebIdentity`, compare the role ARN, subject, branch and audience with [step 3](#step-3-configure-github-authentication-with-aws). Make sure that the job uses `environment: aws-drift-lab` and has `id-token: write` permission. Keep the branch rule in place.
+
+### Live lab scan errors
+
+| Symptom | What to do |
+| --- | --- |
+| Terraform cannot read the state | Make sure that the key matches the role policy and the bucket belongs to the role account. Use the locked provider for Linux. |
+| The job cannot identify both lab resources | Compare the state addresses and project tags with the example from step 2. Do not replace an existing state file. |
+| No artifact after a live run | Open the summary. The lab uploads evidence only for a clean scan. A failed job or detected drift produces no download. |
 
 ### AWS authentication errors
 

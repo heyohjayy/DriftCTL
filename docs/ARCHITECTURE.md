@@ -4,29 +4,29 @@ DriftCTL is a local, read-only comparison engine. It compares the infrastructure
 
 ## Remote state and live monitoring
 
-The current GitHub Actions workflow compares sample files. This diagram shows the planned live scan. The [remote state guide](GITHUB_ACTIONS.md#why-live-scans-need-access-to-terraform-state) explains when you can reuse an existing backend.
+The [AWS lab workflow](../.github/workflows/aws-lab-scan.yml) compares the VPC and security group recorded in S3 with their current AWS settings. The [sample workflow](../examples/drift-monitor.yml) uses fixtures and can send Slack notifications. The live lab runs without Slack or a schedule.
 
 ```mermaid
 flowchart TD
-    T["Operator runs Terraform after approval"] -->|Creates or updates resources| AWS["AWS resources"]
-    T -->|Writes state and manages the lock| S["Private S3 bucket"]
-    G["GitHub Actions runs manually or every six hours"] -->|Sends an OpenID Connect token| R["AWS read-only role"]
-    R -->|Grants temporary credentials| J["Scan job on a GitHub-hosted runner"]
-    J -->|Initializes the backend| TF["Terraform CLI on the runner"]
-    S -->|State for the selected environment| TF
-    TF -->|Recorded resource values| D["DriftCTL compares values"]
-    J -->|Requests current resource values| AWS
-    AWS -->|Live inventory| D
-    D -->|Report and audit log| A["GitHub Actions artifacts"]
-    D -->|Scan result| N["Notification job"]
-    N -->|Alert and links| SL["Private Slack channel"]
+    T["Lab operator runs Terraform"] -->|Creates the network| AWS["AWS in Ireland"]
+    T -->|Saves state| S["Private S3 bucket"]
+    G["GitHub job in aws-drift-lab"] -->|OpenID Connect| R["AWS read-only role"]
+    R -->|Temporary credentials| J["GitHub runner"]
+    J -->|GetObject for one key| S
+    S -->|Temporary local copy| TF["Terraform show -json"]
+    TF -->|Recorded resource values| D["DriftCTL"]
+    TF -->|VPC and security group IDs| C["Lab inventory script"]
+    C -->|Two EC2 read requests| AWS
+    AWS -->|Current resource values| D
+    D -->|Verified counts| A["Run summary"]
+    D -->|Clean scan only| E["Report and audit log"]
 ```
 
-The lab operator needs write access to save state and release the lock. The scan job only needs to read state and query AWS. OpenID Connect (OIDC) lets AWS identify the GitHub job and issue temporary credentials. The job does not use the operator's login.
+The operator uses the S3 backend to save and lock state. The scan reads only `development/terraform.tfstate` with the expected bucket owner. It uses the [provider lock file](../infra/terraform/aws-lab-scan/.terraform.lock.hcl) to load the AWS schema without initializing a remote backend. The job never runs `terraform plan` or `terraform apply`.
 
-The runner can read remote state while your computer is off. It must use the same Terraform project, backend, and workspace as the operator. A local scan can still use a local state file.
+The [lab script](../scripts/aws_lab_scan.py) passes the converted state to `--expected` and the fresh EC2 responses to `--live`. This limits the scan to the two recorded IDs. It cannot discover extra resources outside that scope. The general AWS collector remains available for [local scans](USAGE.md#6-choose-your-first-scan).
 
-Keep raw state and the output of `terraform show -json` inside the scan job. Restrict access to reports and audit logs because they can include infrastructure details. The notification job sends the result and links to Slack.
+Raw state, inventory and detailed findings stay on the temporary runner. The job validates the report and audit log before publishing clean results. See the [live lab instructions](GITHUB_ACTIONS.md#step-4-run-the-live-aws-lab-scan).
 
 ## Design Goals
 
