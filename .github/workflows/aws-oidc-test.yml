@@ -1,0 +1,70 @@
+name: DriftCTL AWS OIDC test
+
+on:
+  push:
+    branches: ['feat/sprint4-aws-integration']
+    paths: ['.github/workflows/aws-oidc-test.yml']
+
+permissions: {}
+
+jobs:
+  verify:
+    if: github.repository == 'heyohjayy/DriftCTL' && github.ref == 'refs/heads/feat/sprint4-aws-integration'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: aws-drift-lab
+    permissions:
+      id-token: write
+    env:
+      ROLE_ARN: ${{ vars.AWS_ROLE_ARN }}
+      STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+      AWS_PAGER: ""
+    steps:
+      - name: Check lab settings
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$ROLE_ARN" =~ ^arn:aws:iam::([0-9]{12}):role/DriftCTL-GitHubActions-ReadOnly$ ]] || { echo "Check AWS_ROLE_ARN"; exit 1; }
+          echo "EXPECTED_ACCOUNT=${BASH_REMATCH[1]}" >> "$GITHUB_ENV"
+          test -n "$STATE_BUCKET" || { echo "Set TF_STATE_BUCKET"; exit 1; }
+
+      - name: Sign in to AWS with GitHub OIDC
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          aws-region: eu-west-1
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          role-session-name: DriftCTL-${{ github.run_id }}
+          role-duration-seconds: 900
+          allowed-account-ids: ${{ env.EXPECTED_ACCOUNT }}
+          mask-aws-account-id: true
+          retry-max-attempts: 2
+
+      - name: Verify assumed role
+        shell: bash
+        run: |
+          set -euo pipefail
+          caller=$(aws sts get-caller-identity --query Arn --output text)
+          [[ "$caller" == "arn:aws:sts::${EXPECTED_ACCOUNT}:assumed-role/DriftCTL-GitHubActions-ReadOnly/DriftCTL-${GITHUB_RUN_ID}" ]]
+          echo "OIDC role verified."
+
+      - name: Check state metadata without downloading state
+        shell: bash
+        run: |
+          set -euo pipefail
+          size=$(aws s3api head-object --bucket "$STATE_BUCKET" --expected-bucket-owner "$EXPECTED_ACCOUNT" \
+            --key development/terraform.tfstate --query ContentLength --output text)
+          [[ "$size" =~ ^[1-9][0-9]*$ ]]
+          echo "Nonempty state object found."
+
+      - name: Check the lab VPC and security group
+        shell: bash
+        run: |
+          set -euo pipefail
+          vpc=$(aws ec2 describe-vpcs --filters 'Name=tag:Project,Values=DriftCTLExample' \
+            'Name=tag:Name,Values=driftctl-example-vpc' --query 'Vpcs[].VpcId' --output text)
+          [[ "$vpc" =~ ^vpc-[0-9a-f]+$ ]] || { echo "Expected exactly one lab VPC"; exit 1; }
+          group=$(aws ec2 describe-security-groups --filters "Name=vpc-id,Values=$vpc" \
+            'Name=tag:Project,Values=DriftCTLExample' 'Name=group-name,Values=driftctl-example-closed-sg' \
+            --query 'SecurityGroups[].GroupId' --output text)
+          [[ "$group" =~ ^sg-[0-9a-f]+$ ]] || { echo "Expected exactly one lab security group"; exit 1; }
+          echo "Lab VPC and security group found."
