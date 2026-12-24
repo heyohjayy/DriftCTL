@@ -348,3 +348,27 @@ In [this GitHub Actions run](https://github.com/heyohjayy/DriftCTL/actions/runs/
 The message in `#drift-alerts` shows two expected resources, two live resources and zero findings in Ireland. The **View workflow run** link opens the run in screenshot 52.
 
 ![The clean Slack notification includes links to the report, audit log and GitHub run.](53-sprint4a3-live-aws-slack-clean.jpg)
+
+### 54 - Live AWS Drift Alert in Slack
+
+`54-sprint4a3-live-aws-slack-drift.png`
+
+The lower message in `#drift-alerts` shows one finding after we changed the security group's `Name` tag. The earlier clean message shows zero findings. See [how to test a live drift alert](../GITHUB_ACTIONS.md#test-a-live-drift-alert-optional).
+
+![Slack shows the earlier clean result above the drift alert with one finding.](54-sprint4a3-live-aws-slack-drift.png)
+
+### 55 - GitHub Actions Run for the Drift Alert
+
+`55-sprint4a3-live-aws-drift-workflow.png`
+
+The **View workflow run** link in screenshot 54 opens [the drift run](https://github.com/heyohjayy/DriftCTL/actions/runs/51593665988). The scan found one change and Slack accepted the alert. GitHub kept the details private and published no artifact.
+
+![Both scan and notify succeeded. The summary lists two expected resources, two live resources and one finding.](55-sprint4a3-live-aws-drift-workflow.png)
+
+### 56 - Clean AWS Scan After the Slack Test
+
+`56-sprint4a3-live-aws-clean-after-slack-test.png`
+
+After we [restored the original tag](../GITHUB_ACTIONS.md#restore-the-lab-after-the-slack-test), the [recovery run](https://github.com/heyohjayy/DriftCTL/actions/runs/51593934811) reported zero findings. We turned Slack off for this run, so GitHub skipped `notify`.
+
+![The clean scan shows zero findings and one artifact with the report and audit log.](56-sprint4a3-live-aws-clean-after-slack-test.png)

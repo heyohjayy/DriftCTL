@@ -6,7 +6,7 @@ Choose the sample workflow to try DriftCTL without AWS. If you already manage AW
 | --- | --- |
 | Try a scan and see a Slack alert without AWS | [Run a dry scan with sample data](#1-run-a-dry-scan-with-github-actions) |
 | Scan the live AWS lab in Ireland | [Set up the lab](#2-scan-the-live-aws-lab) or [run the scan again](#step-4-run-the-live-aws-lab-scan). |
-| Send a live AWS result to Slack | [Connect the lab to Slack](#step-7-send-a-live-aws-result-to-slack) after the first successful scan. |
+| Send a live AWS result to Slack | [Connect the lab to Slack](#step-7-send-a-live-aws-result-to-slack) after the first successful scan. Then [test a drift alert](#test-a-live-drift-alert-optional). |
 | Find out why a run failed or a message did not arrive | [Troubleshooting](#3-troubleshooting) |
 
 ## 1. Run a dry scan with GitHub Actions
@@ -931,12 +931,14 @@ Look for `clean`, zero findings and one artifact.
 
 ![GitHub Actions attempt 3 reports two expected resources, two live resources, zero findings and one artifact.](screenshots/51-sprint4a3-live-aws-clean-after-restore.png)
 
+##### Remove the temporary IAM policy
+
 If you added a temporary inline policy for this test, [remove it from the lab user](https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_manage-attach-detach.html) after restoring the tag.
 
 1. In **IAM**, open **IAM users** and select the lab operator, `driftctl-lab-admin`.
 2. On the **Permissions** tab, select only the checkbox beside the temporary policy. We named ours `DriftCTL-Lab-NameTagTest`.
 3. Select **Remove**. Make sure that the dialog lists only the test policy.
-4. Select **Remove** again. Leave the other policies in place.
+4. Select **Remove policy**. Leave the other policies in place.
 
 ### Step 7. Send a live AWS result to Slack
 
@@ -965,9 +967,42 @@ If GitHub shows **Run workflow**, use these steps.
 5. Select **Run workflow**. For later runs, clear the second box to receive only drift and failure alerts.
 
 <details>
-<summary>If the workflow exists only on your lab branch</summary>
+<summary>Start a new run with GitHub CLI if the Run workflow button is missing</summary>
 
-GitHub shows the manual button after the workflow reaches the [default branch](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_dispatch). Before then, you can request one message when you push a reviewed lab change.
+After the [first run](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_dispatch), you can start a new scan from your lab branch without another push.
+
+Open PowerShell in your local copy of the lab repository. Replace the branch name below with the one from step 3a. Run these commands to find the workflow ID.
+
+```powershell
+$branch = 'feat/sprint4-aws-integration'
+$workflowId = gh workflow list --json id,name,path --jq '.[] | select(.path == ".github/workflows/aws-lab-scan.yml") | .id'
+$workflowId
+```
+
+Look for one number. If no number appears, complete [step 4](#step-4-run-the-live-aws-lab-scan) first.
+
+Choose one row before you run the command below.
+
+| Goal | `send_slack` | `notify_clean` |
+| --- | --- | --- |
+| Send a message even when the scan is clean | `true` | `true` |
+| Send only drift and failure alerts | `true` | `false` |
+| Run the recovery scan without a message | `false` | `false` |
+
+For the drift test, run the command below in the same PowerShell window. For the clean test or recovery scan, first change the values to match the table.
+
+```powershell
+gh workflow run $workflowId --ref $branch -f send_slack=true -f notify_clean=false
+```
+
+Open the link that GitHub CLI returns or find the new run under **Actions** → **DriftCTL live AWS lab scan**.
+
+</details>
+
+<details>
+<summary>Request a Slack message when you push a reviewed lab change</summary>
+
+Use this option only if you already plan to push a change.
 
 In your local repository, switch to the allowed lab branch. The example below assumes that you updated the workflow and its two scripts. If your changes differ, stage only the files you reviewed.
 
@@ -1018,6 +1053,42 @@ Open **Actions** → **DriftCTL live AWS lab scan** and select the new run. A pu
 | AWS LAB RUN FAILED | A link to the run. Open the failed step before you use any results. |
 
 GitHub skips Slack on repeat attempts of the same run. If delivery fails, [check the channel and the job log](#slack-notification-errors) before you start a new run.
+
+##### Test a live drift alert (optional)
+
+If you skip this test, [remove temporary Slack access](#remove-temporary-slack-access).
+
+Use only the lab security group. Make sure that the lab operator can change and restore its `Name` tag. If you removed that permission in step 6, ask your AWS administrator to grant it again for this test.
+
+1. Follow [steps 1 to 5 of the tag test](#change-the-tag-and-look-for-one-finding). Stop after you save `driftctl-tag-test`.
+2. Start a new run from [step 7b](#7b-start-one-scan-with-slack-delivery). Select only **Send live AWS drift and failure alerts to Slack**. **Re-run all jobs** skips Slack.
+3. Open your Slack channel. Find `AWS LAB DRIFT DETECTED`. Look for `Expected: 2 | Live: 2 | Findings: 1`.
+
+   In `#drift-alerts`, the lower message shows the drift alert. The clean message above it came from an earlier test.
+
+   ![The Slack alert shows one finding in Ireland and a View workflow run link.](screenshots/54-sprint4a3-live-aws-slack-drift.png)
+
+4. In the alert, select **View workflow run**. Open **Summary** and compare the counts with Slack.
+
+   In [our drift run](https://github.com/heyohjayy/DriftCTL/actions/runs/51593665988), `scan` and `notify` both succeeded. DriftCTL found one change and Slack accepted the alert. The workflow keeps the details private, so **Artifacts** shows no download.
+
+   ![GitHub Actions shows one finding, two successful jobs and no artifact.](screenshots/55-sprint4a3-live-aws-drift-workflow.png)
+
+##### Restore the lab after the Slack test
+
+Restore the original tag even if the scan fails or Slack receives no message.
+
+1. In Ireland, open **EC2** → **Security Groups**. Find the security group by the ID you recorded.
+2. Open **Tags** → **Manage tags**. Set `Name` back to `driftctl-example-closed-sg` and save.
+3. If you added a temporary IAM policy, [remove it from the lab user](#remove-the-temporary-iam-policy).
+4. Start a new scan from [step 7b](#7b-start-one-scan-with-slack-delivery). Leave both Slack boxes clear. If you use GitHub CLI, set `send_slack=false` and `notify_clean=false`.
+5. Open **Summary**. Look for `clean`, zero findings and one artifact with the report and audit log.
+
+   In [our recovery run](https://github.com/heyohjayy/DriftCTL/actions/runs/51593934811), GitHub skipped `notify` because we turned Slack off. The workflow sent no second message.
+
+   ![GitHub Actions shows zero findings, a skipped notify job and one clean artifact.](screenshots/56-sprint4a3-live-aws-clean-after-slack-test.png)
+
+##### Remove temporary Slack access
 
 If you added a temporary branch rule, remove it after the test, even if the run failed.
 
@@ -1083,7 +1154,7 @@ Make sure that the ARN ends in `:user/driftctl-lab-admin`. If the profile does n
 
 | Symptom | What to do |
 | --- | --- |
-| GitHub skipped `notify` for the lab | [Start a new run with Slack enabled](#step-7-send-a-live-aws-result-to-slack). Repeat attempts skip delivery. For a clean manual run, select both boxes. |
+| GitHub skipped `notify` for the lab | This is expected during the recovery scan. To receive a clean result in Slack, [start a new run](#7b-start-one-scan-with-slack-delivery) with both boxes selected. Repeat attempts skip delivery. |
 | GitHub blocked `notify` for the lab branch | Review the branch rule in [step 7a](#7a-allow-the-lab-branch-to-use-slack). Keep the AWS role unchanged. |
 | GitHub skipped `notify` for a sample | For manual runs, repeat [step 4](#step-4-send-test-notifications) on the default branch. For `clean`, select both boxes. For [scheduled samples](#optional-schedule-the-sample-scan-every-six-hours), set `DRIFTCTL_SAMPLE_SLACK` to `true`. |
 | Missing or invalid webhook | Make sure that `slack-notifications` contains the environment secret `SLACK_WEBHOOK_URL` for your channel. |
