@@ -2,6 +2,32 @@
 
 DriftCTL is a local, read-only comparison engine. It compares the infrastructure Terraform says is applied with the corresponding configuration AWS reports now, then produces findings and evidence for a human decision. It does not provision, modify, or delete infrastructure.
 
+## Remote state and live monitoring
+
+The current GitHub Actions workflow compares sample files. This diagram shows the planned live scan. The [remote state guide](GITHUB_ACTIONS.md#why-live-scans-need-access-to-terraform-state) explains when you can reuse an existing backend.
+
+```mermaid
+flowchart TD
+    T["Operator runs Terraform after approval"] -->|Creates or updates resources| AWS["AWS resources"]
+    T -->|Writes state and manages the lock| S["Private S3 bucket"]
+    G["GitHub Actions runs manually or every six hours"] -->|Sends an OpenID Connect token| R["AWS read-only role"]
+    R -->|Grants temporary credentials| J["Scan job on a GitHub-hosted runner"]
+    J -->|Initializes the backend| TF["Terraform CLI on the runner"]
+    S -->|State for the selected environment| TF
+    TF -->|Recorded resource values| D["DriftCTL compares values"]
+    J -->|Requests current resource values| AWS
+    AWS -->|Live inventory| D
+    D -->|Report and audit log| A["GitHub Actions artifacts"]
+    D -->|Scan result| N["Notification job"]
+    N -->|Alert and links| SL["Private Slack channel"]
+```
+
+The lab operator needs write access to save state and release the lock. The scan job only needs to read state and query AWS. OpenID Connect (OIDC) lets AWS identify the GitHub job and issue temporary credentials. The job does not use the operator's login.
+
+The runner can read remote state while your computer is off. It must use the same Terraform project, backend, and workspace as the operator. A local scan can still use a local state file.
+
+Keep raw state and the output of `terraform show -json` inside the scan job. Restrict access to reports and audit logs because they can include infrastructure details. The notification job sends the result and links to Slack.
+
 ## Design Goals
 
 - **Read-only by default:** DriftCTL never runs Terraform mutation commands and uses AWS collection APIs only.
