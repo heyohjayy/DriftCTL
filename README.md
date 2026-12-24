@@ -39,7 +39,7 @@ The tool compares Terraform's recorded expected state with live AWS inventory, i
 Choose where to run DriftCTL and what to compare.
 
 - **Manual scanning.** [Scan from your computer](docs/USAGE.md#6-choose-your-first-scan). On Windows, macOS or Linux, compare your applied Terraform state with live AWS resources. You can also try the offline example without AWS.
-- **Team automation.** [Run DriftCTL with GitHub Actions](docs/GITHUB_ACTIONS.md) on demand or on a schedule. Copy one workflow file into your repository to try the sample scans, download reports and send Slack alerts. The optional six-hour schedule repeats the clean sample.
+- **Team automation.** [Run DriftCTL with GitHub Actions](docs/GITHUB_ACTIONS.md). Try the [sample scan](docs/GITHUB_ACTIONS.md#1-run-a-dry-scan-with-github-actions) without AWS, or [scan the live AWS lab](docs/GITHUB_ACTIONS.md#2-scan-the-live-aws-lab) in Ireland. The live scan compares one VPC and one security group with Terraform state in S3. Start it manually, [test Slack delivery](docs/GITHUB_ACTIONS.md#step-7-send-a-live-aws-result-to-slack), then [set up six-hour monitoring](docs/GITHUB_ACTIONS.md#step-8-monitor-the-aws-lab-every-six-hours). The schedule is off by default.
 
 The [validation guide](docs/VALIDATION.md) shows how we tested detection in a non-production environment. You can skip these tests.
 
@@ -194,13 +194,13 @@ No Terraform project yet? In [Choose Your First Scan](docs/USAGE.md#6-choose-you
 
 ## Learn More
 
-- [Run DriftCTL with GitHub Actions](docs/GITHUB_ACTIONS.md) explains how to test alerts and download reports and audit logs with sample data.
+- [Run DriftCTL with GitHub Actions](docs/GITHUB_ACTIONS.md) covers sample alerts, live AWS lab scans, reports and audit logs.
 - [Usage guide](docs/USAGE.md): the complete first-time-user workflow for scanning your own Terraform-managed AWS environment.
 - [Linux quick walkthrough](docs/LINUX_USAGE.md): one copy-ready Ubuntu/Debian path using separate Terraform-admin and read-only scanning profiles with the disposable example.
 - [Architecture](docs/ARCHITECTURE.md): the scan pipeline, provider-neutral data model, safety boundaries, evidence design, and extension model.
 - [Controlled validation lab](docs/VALIDATION.md): the project's own non-production test infrastructure, deliberate drift scenarios, evidence screenshots, remediation, and cleanup record.
 - [Terraform infrastructure](infra/terraform/README.md): the version-controlled non-production infrastructure reference used for this project's controlled live validation.
-- [Read-only IAM policy](infra/iam/driftctl-read-only-policy.json): the least-privilege AWS inspection policy used by the live-scan workflow. The usage guide explains how to apply it safely.
+- [Read-only IAM policy](infra/iam/driftctl-read-only-policy.json): permissions for the general AWS collector. The GitHub lab uses a [separate read-only policy](docs/GITHUB_ACTIONS.md#3c-create-the-read-only-policy).
 - [Changelog](docs/CHANGELOG.md) lists new features, fixes and release dates.
 - [License](LICENSE): GNU Affero General Public License v3.0 permissions, conditions, and limitations. Modified versions offered to users over a network must provide their corresponding source code under the same license.
 - [Copyright notice](NOTICE): ownership, license reference, redistribution, third-party-material, and warranty notices for DriftCTL.

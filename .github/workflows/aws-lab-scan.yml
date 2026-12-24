@@ -1,0 +1,134 @@
+name: DriftCTL live AWS lab scan
+
+on:
+  workflow_dispatch:
+    inputs:
+      send_slack:
+        description: Send live AWS drift and failure alerts to Slack
+        type: boolean
+        default: false
+      notify_clean:
+        description: Also send a confirmation when the live scan is clean
+        type: boolean
+        default: false
+  # Keep both lines commented until a manual scan and Slack test pass on main.
+  # schedule:
+  #   - cron: '17 */6 * * *'
+
+permissions: {}
+
+concurrency:
+  group: driftctl-aws-lab
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    if: >-
+      github.repository == 'heyohjayy/DriftCTL' && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule')
+    environment: aws-drift-lab
+    outputs:
+      result: ${{ steps.scan.outputs.result }}
+      live_count: ${{ steps.scan.outputs.live_count }}
+      finding_count: ${{ steps.scan.outputs.finding_count }}
+      artifact_id: ${{ steps.evidence.outputs.artifact-id }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      TF_IN_AUTOMATION: "true"
+      AWS_EC2_METADATA_DISABLED: "true"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.12"
+
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.14.8
+          terraform_wrapper: false
+
+      - name: Prepare DriftCTL and the Terraform provider
+        shell: bash
+        env:
+          ROLE_ARN: ${{ vars.AWS_ROLE_ARN }}
+          STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+        run: |
+          set -euo pipefail
+          [[ "$ROLE_ARN" =~ ^arn:aws:iam::([0-9]{12}):role/DriftCTL-GitHubActions-ReadOnly$ ]] || { echo "Check AWS_ROLE_ARN"; exit 1; }
+          echo "::add-mask::${BASH_REMATCH[1]}"
+          echo "::add-mask::$ROLE_ARN"
+          echo "::add-mask::$STATE_BUCKET"
+          echo "EXPECTED_ACCOUNT=${BASH_REMATCH[1]}" >> "$GITHUB_ENV"
+          test -n "$STATE_BUCKET" || { echo "Check TF_STATE_BUCKET"; exit 1; }
+          python -m pip install .
+          terraform -chdir=infra/terraform/aws-lab-scan init -backend=false -input=false -lockfile=readonly
+
+      - name: Obtain temporary read-only credentials
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          aws-region: eu-west-1
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          role-session-name: DriftCTL-${{ github.run_id }}
+          role-duration-seconds: 900
+          allowed-account-ids: ${{ env.EXPECTED_ACCOUNT }}
+          mask-aws-account-id: true
+          retry-max-attempts: 2
+
+      - name: Compare the S3 state with the live VPC and security group
+        id: scan
+        env:
+          STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+        run: python -I scripts/aws_lab_scan.py
+
+      - name: Publish verified clean evidence only
+        id: evidence
+        if: steps.scan.outputs.result == 'clean'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: driftctl-aws-lab-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/clean-evidence/report.md
+            ${{ runner.temp }}/clean-evidence/events.jsonl
+          if-no-files-found: error
+          retention-days: 7
+
+  notify:
+    needs: scan
+    # Scheduled scans alert on drift or failure. Clean confirmations are manual only.
+    # A skipped scan (for example, on another branch) cannot reach the webhook.
+    if: >-
+      ${{ !cancelled() && github.run_attempt == '1' &&
+          (github.event_name == 'schedule' ||
+           (github.event_name == 'workflow_dispatch' && inputs.send_slack)) &&
+          (needs.scan.result == 'failure' ||
+           (needs.scan.result == 'success' && needs.scan.outputs.result == 'drift') ||
+           (needs.scan.result == 'success' && needs.scan.outputs.result == 'clean' &&
+            github.event_name == 'workflow_dispatch' && inputs.notify_clean)) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    environment: slack-notifications
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/slack_notify.py
+          sparse-checkout-cone-mode: false
+      - name: Send one live AWS lab result to Slack
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          NOTIFICATION_SOURCE: aws-lab
+          MONITOR_RESULT: ${{ needs.scan.result }}
+          LAB_RESULT: ${{ needs.scan.outputs.result }}
+          LIVE_COUNT: ${{ needs.scan.outputs.live_count }}
+          FINDING_COUNT: ${{ needs.scan.outputs.finding_count }}
+          ARTIFACT_ID: ${{ needs.scan.outputs.artifact_id }}
+        run: python3 -I scripts/slack_notify.py

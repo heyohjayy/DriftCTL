@@ -2,6 +2,42 @@
 
 DriftCTL is a local, read-only comparison engine. It compares the infrastructure Terraform says is applied with the corresponding configuration AWS reports now, then produces findings and evidence for a human decision. It does not provision, modify, or delete infrastructure.
 
+## Remote state and live monitoring
+
+The [AWS lab workflow](../.github/workflows/aws-lab-scan.yml) compares the VPC and security group recorded in S3 with their current AWS settings. The [sample workflow](../examples/drift-monitor.yml) uses sample files. Each workflow has its own schedule, off by default.
+
+The live scan accepts manual runs and an [optional six-hour schedule](GITHUB_ACTIONS.md#step-8-monitor-the-aws-lab-every-six-hours) on `main`. The workflow, GitHub environment and AWS role must all allow the same repository branch. Pushes and pull requests never start the live scan. Manual and scheduled runs share one queue so a new run cannot interrupt a scan in progress.
+
+```mermaid
+flowchart TD
+    T["Lab operator runs Terraform"] -->|Creates the network| AWS["AWS in Ireland"]
+    T -->|Saves state| S["Private S3 bucket"]
+    M["Manual run on main"] --> G["Scan in aws-drift-lab"]
+    H["Every six hours on main, off by default"] --> G
+    G -->|OpenID Connect| R["AWS read-only role"]
+    R -->|Temporary credentials| J["GitHub runner"]
+    J -->|GetObject for one key| S
+    S -->|Temporary local copy| TF["Terraform show -json"]
+    TF -->|Recorded resource values| D["DriftCTL"]
+    TF -->|VPC and security group IDs| C["Lab inventory script"]
+    C -->|Two EC2 read requests| AWS
+    AWS -->|Current resource values| D
+    D -->|Verified counts| A["Run summary"]
+    D -->|Clean scan only| E["Report and audit log"]
+    G -->|Job result and verified counts if available| N["Optional job in slack-notifications"]
+    N -->|Summary and GitHub links| L["Slack channel"]
+```
+
+The operator uses the S3 backend to save and lock state. The scan reads only `development/terraform.tfstate` with the expected bucket owner. It uses the [provider lock file](../infra/terraform/aws-lab-scan/.terraform.lock.hcl) to load the AWS schema without initializing a remote backend. The job never runs `terraform plan` or `terraform apply`.
+
+The [lab script](../scripts/aws_lab_scan.py) passes the converted state to `--expected` and the fresh EC2 responses to `--live`. This limits the scan to the two recorded IDs. It cannot discover extra resources outside that scope. The general AWS collector remains available for [local scans](USAGE.md#6-choose-your-first-scan).
+
+Raw state, inventory and detailed findings stay on the temporary runner. The job validates the report and audit log before publishing clean results. See the [live lab instructions](GITHUB_ACTIONS.md#step-4-run-the-live-aws-lab-scan).
+
+The [Slack job](GITHUB_ACTIONS.md#step-7-send-a-live-aws-result-to-slack) runs separately from the AWS job. Only the delivery step receives the webhook. A manual run sends alerts only when requested. A clean confirmation requires both manual options.
+
+Once enabled, each scheduled run sends one alert for drift or a failed scan. Clean scans save the report and audit log for seven days and skip Slack. Drift alerts include counts and a run link. Failure alerts link to the run without reporting partial counts. Canceled runs, skipped scans and repeat attempts skip delivery.
+
 ## Design Goals
 
 - **Read-only by default:** DriftCTL never runs Terraform mutation commands and uses AWS collection APIs only.

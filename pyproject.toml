@@ -23,7 +23,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["build>=1,<2", "pytest>=8,<9"]
+dev = ["build>=1,<2", "pytest>=8,<9", "PyYAML>=6.0.2,<7"]
 
 [project.urls]
 Homepage = "https://github.com/heyohjayy/DriftCTL"
