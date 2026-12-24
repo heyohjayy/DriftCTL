@@ -33,8 +33,19 @@ def read_state(s3, bucket: str, account: str, directory: Path) -> dict:
     # Neither stdout nor error messages from Terraform belong in the public run log.
     result = subprocess.run(
         ["terraform", f"-chdir={SCHEMA}", "show", "-json", str(state)],
-        capture_output=True, check=True, timeout=90,
+        capture_output=True, timeout=90,
     )
+    if result.returncode:
+        for pattern, reason in (
+            (b"checksum", "provider checksum mismatch"),
+            (b"schema", "provider schema unavailable"),
+            (b"version", "incompatible Terraform version"),
+            (b"state file", "invalid state file"),
+        ):
+            if pattern in result.stderr.lower():
+                print(f"Terraform show: {reason}.")
+                break
+        raise ValueError("Terraform show failed")
     return json.loads(result.stdout)
 
 

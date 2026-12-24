@@ -26,8 +26,6 @@ jobs:
       contents: read
       id-token: write
     env:
-      ROLE_ARN: ${{ vars.AWS_ROLE_ARN }}
-      STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
       TF_IN_AUTOMATION: "true"
       AWS_EC2_METADATA_DISABLED: "true"
     steps:
@@ -46,9 +44,15 @@ jobs:
 
       - name: Prepare DriftCTL and the Terraform provider
         shell: bash
+        env:
+          ROLE_ARN: ${{ vars.AWS_ROLE_ARN }}
+          STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
         run: |
           set -euo pipefail
           [[ "$ROLE_ARN" =~ ^arn:aws:iam::([0-9]{12}):role/DriftCTL-GitHubActions-ReadOnly$ ]] || { echo "Check AWS_ROLE_ARN"; exit 1; }
+          echo "::add-mask::${BASH_REMATCH[1]}"
+          echo "::add-mask::$ROLE_ARN"
+          echo "::add-mask::$STATE_BUCKET"
           echo "EXPECTED_ACCOUNT=${BASH_REMATCH[1]}" >> "$GITHUB_ENV"
           test -n "$STATE_BUCKET" || { echo "Check TF_STATE_BUCKET"; exit 1; }
           python -m pip install .
@@ -67,6 +71,8 @@ jobs:
 
       - name: Compare the S3 state with the live VPC and security group
         id: scan
+        env:
+          STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
         run: python -I scripts/aws_lab_scan.py
 
       - name: Publish verified clean evidence only

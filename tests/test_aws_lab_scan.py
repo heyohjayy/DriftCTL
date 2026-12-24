@@ -56,7 +56,7 @@ def aws(monkeypatch, tmp_path, state):
 def test_read_only_exact_key_and_local_state(monkeypatch, state, tmp_path):
     s3 = Mock()
     s3.get_object.return_value = {"Body": io.BytesIO(b"private state")}
-    run = Mock(return_value=SimpleNamespace(stdout=json.dumps(state)))
+    run = Mock(return_value=SimpleNamespace(returncode=0, stdout=json.dumps(state)))
     monkeypatch.setattr(lab.subprocess, "run", run)
     assert lab.read_state(s3, "test", "123456789012", tmp_path) == state
     s3.get_object.assert_called_once_with(Bucket="test", Key="development/terraform.tfstate",
