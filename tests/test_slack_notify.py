@@ -1,4 +1,4 @@
-"""Exercise the offline monitor and Slack boundary without making network calls."""
+"""Exercise the offline monitor and both Slack delivery paths without making network calls."""
 
 import http.client
 import json
@@ -212,3 +212,91 @@ def test_workflow_keeps_secret_out_of_scan_job_and_pull_requests():
     assert "github.ref == 'refs/heads/main' &&" in notify
     assert notify.count("github.ref") == 1
     assert "SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}" in notify
+
+
+@pytest.fixture
+def lab_delivery(delivery, monkeypatch):
+    for key, value in {
+        "NOTIFICATION_SOURCE": "aws-lab", "LAB_RESULT": "clean",
+        "LIVE_COUNT": "2", "FINDING_COUNT": "0",
+        "PREVIEW_JSON": "PRIVATE", "STATE_BUCKET": "PRIVATE",
+    }.items():
+        monkeypatch.setenv(key, value)
+
+
+@pytest.mark.parametrize(("result", "live", "findings", "heading"), [
+    ("clean", "2", "0", "AWS lab clean"),
+    ("drift", "2", "1", "AWS LAB DRIFT DETECTED"),
+    ("drift", "1", "2", "AWS LAB DRIFT DETECTED"),
+    ("failure", "", "", "AWS LAB RUN FAILED"),
+])
+def test_live_lab_summary(lab_delivery, connection, monkeypatch, capsys, result, live, findings, heading):
+    if result == "failure":
+        # Even if the upload failed after a clean scan, discard all partial evidence.
+        monkeypatch.setenv("MONITOR_RESULT", "failure")
+    else:
+        monkeypatch.setenv("LAB_RESULT", result)
+        monkeypatch.setenv("LIVE_COUNT", live)
+        monkeypatch.setenv("FINDING_COUNT", findings)
+        if result == "drift":
+            monkeypatch.setenv("ARTIFACT_ID", "")
+    assert slack.main() == 0
+    client = connection.return_value
+    client.request.assert_called_once()
+    payload = json.loads(client.request.call_args.args[2])
+    assert heading in payload["text"] and "Test |" not in payload["text"]
+    assert "Live AWS lab | Ireland (eu-west-1)" in str(payload)
+    assert "PRIVATE" not in str(payload)
+    assert f"<{RUN}|View workflow run>" in str(payload)
+    if result == "clean":
+        assert f"<{RUN}/artifacts/456|" in str(payload)
+    else:
+        assert "/artifacts/" not in str(payload)
+    if result == "failure":
+        assert "Findings:" not in str(payload)
+    else:
+        assert f"Expected: 2 | Live: {live} | Findings: {findings}" in str(payload)
+    assert "Slack confirmed delivery of the live AWS lab notification." in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("changes", [
+    {"LAB_RESULT": "drift", "ARTIFACT_ID": ""},
+    {"LAB_RESULT": "drift", "FINDING_COUNT": "1"},
+    {"LAB_RESULT": "unknown"},
+    {"MONITOR_RESULT": "skipped"},
+    {"MONITOR_RESULT": "cancelled"},
+    {"NOTIFICATION_SOURCE": "unknown"},
+    {"ARTIFACT_ID": ""},
+    {"ARTIFACT_ID": "123|raw>"},
+    {"FINDING_COUNT": "1"},
+    {"FINDING_COUNT": "0\nPRIVATE"},
+    {"LIVE_COUNT": "1"},
+    {"LIVE_COUNT": "3"},
+    {"LIVE_COUNT": "PRIVATE"},
+])
+def test_reject_unsafe_or_inconsistent_lab_result(lab_delivery, connection, monkeypatch, capsys, changes):
+    for key, value in changes.items():
+        monkeypatch.setenv(key, value)
+    assert slack.main() == 1
+    connection.assert_not_called()
+    assert "PRIVATE" not in capsys.readouterr().err
+
+
+def test_live_lab_separates_aws_and_slack_permissions():
+    path = monitor.FIXTURES.parents[2] / ".github/workflows/aws-lab-scan.yml"
+    workflow = path.read_text(encoding="utf-8")
+    scan, notify = workflow.split("\n  notify:\n")
+    assert "pull_request" not in workflow and "schedule:" not in workflow
+    assert "environment: aws-drift-lab" in scan and "id-token: write" in scan
+    assert "secrets." not in scan and "slack-notifications" not in scan
+    assert "environment: slack-notifications" in notify and "needs: scan" in notify
+    assert "contents: read" in notify and "id-token:" not in notify
+    assert "aws-drift-lab" not in notify and "vars." not in notify
+    assert "github.run_attempt == 1" in notify and "!cancelled()" in notify
+    assert "github.event_name == 'workflow_dispatch' && inputs.send_slack" in notify
+    assert "github.event_name == 'push' && contains(github.event.head_commit.message, '[live-slack]')" in notify
+    assert "needs.scan.outputs.result == 'drift' || inputs.notify_clean" in notify
+    assert "needs.scan.result == 'failure'" in notify
+    assert notify.count("secrets.") == 1
+    assert "SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}" in notify
+    assert "NOTIFICATION_SOURCE: aws-lab" in notify

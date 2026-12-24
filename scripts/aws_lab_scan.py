@@ -171,6 +171,8 @@ def main() -> int:
             print(summary, file=file)
         with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as file:
             print("result=drift" if count else "result=clean", file=file)
+            print(f"live_count={live_count}", file=file)
+            print(f"finding_count={count}", file=file)
         return 0
     except Exception as error:
         # Exception strings may contain credentials, resource metadata or state.

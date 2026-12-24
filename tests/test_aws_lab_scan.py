@@ -69,7 +69,9 @@ def test_clean_only_publishes_summary_and_audit(aws, tmp_path):
     assert lab.main() == 0
     aws.describe_vpcs.assert_called_once_with(Filters=[{"Name": "vpc-id", "Values": ["vpc-abc"]}])
     aws.describe_security_groups.assert_called_once_with(Filters=[{"Name": "group-id", "Values": ["sg-def"]}])
-    assert "result=clean" in (tmp_path / "out").read_text()
+    assert (tmp_path / "out").read_text().splitlines() == [
+        "result=clean", "live_count=2", "finding_count=0",
+    ]
     assert "Live: 2 | Findings: 0" in (tmp_path / "summary").read_text()
     assert {p.name for p in tmp_path.iterdir()} == {"out", "summary", "clean-evidence"}
     evidence = tmp_path / "clean-evidence"
@@ -87,7 +89,10 @@ def test_real_cli_drift_is_private(aws, tmp_path, capsys, case):
     else:
         aws.describe_security_groups.return_value = {"SecurityGroups": []}
     assert lab.main() == 0
-    assert "result=drift" in (tmp_path / "out").read_text()
+    live_count = 2 if case == "tag" else 1
+    assert (tmp_path / "out").read_text().splitlines() == [
+        "result=drift", f"live_count={live_count}", "finding_count=1",
+    ]
     assert "Findings: 1" in (tmp_path / "summary").read_text()
     assert "PRIVATE" not in capsys.readouterr().out + (tmp_path / "summary").read_text()
     assert {p.name for p in tmp_path.iterdir()} == {"out", "summary"}
