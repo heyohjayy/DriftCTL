@@ -398,7 +398,7 @@ output "driftctl_example_security_group_id" {
 This command downloads the exact same `main.tf` file shown in Option A from the matching DriftCTL release. Use it instead of manually copying the code above.
 
 ```bash
-curl -fsSLo ./main.tf https://raw.githubusercontent.com/heyohjayy/DriftCTL/v1.0.1/examples/live-usage/driftctl-example-security-group.tf
+curl -fsSLo ./main.tf https://raw.githubusercontent.com/heyohjayy/DriftCTL/v1.2.0/examples/live-usage/driftctl-example-security-group.tf
 ```
 
 </details>
