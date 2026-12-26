@@ -2,6 +2,7 @@
 
 import http.client
 import json
+import os
 import re
 import subprocess
 from unittest.mock import Mock
@@ -221,6 +222,7 @@ def test_workflow_keeps_secret_out_of_scan_job_and_pull_requests():
 def lab_delivery(delivery, monkeypatch):
     for key, value in {
         "NOTIFICATION_SOURCE": "aws-lab", "LAB_RESULT": "clean",
+        "GITHUB_RUN_NUMBER": "13",
         "LIVE_COUNT": "2", "FINDING_COUNT": "0",
         "PREVIEW_JSON": "PRIVATE", "STATE_BUCKET": "PRIVATE",
     }.items():
@@ -248,18 +250,29 @@ def test_live_lab_summary(lab_delivery, connection, monkeypatch, capsys, result,
     client.request.assert_called_once()
     payload = json.loads(client.request.call_args.args[2])
     assert heading in payload["text"] and "Test |" not in payload["text"]
-    assert "Live AWS lab | Ireland (eu-west-1)" in str(payload)
+    assert "Live AWS lab | Ireland (eu-west-1) | Run #13" in str(payload)
     assert "PRIVATE" not in str(payload)
     assert f"<{RUN}|View workflow run>" in str(payload)
     if result == "clean":
         assert f"<{RUN}/artifacts/456|" in str(payload)
+        assert "No drift detected." in payload["blocks"][1]["text"]["text"]
     else:
         assert "/artifacts/" not in str(payload)
+        assert "No drift detected." not in str(payload)
     if result == "failure":
         assert "Findings:" not in str(payload)
     else:
         assert f"Expected: 2 | Live: {live} | Findings: {findings}" in str(payload)
     assert "Slack confirmed delivery of the live AWS lab notification." in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("number", ["", "0", "5\nPRIVATE", "123|raw>"])
+def test_lab_omits_invalid_run_number(lab_delivery, monkeypatch, number):
+    monkeypatch.setenv("GITHUB_RUN_NUMBER", number)
+    payload = slack.build_payload(os.environ)
+    assert "Run #" not in str(payload)
+    assert "PRIVATE" not in str(payload)
+    assert f"<{RUN}|View workflow run>" in str(payload)
 
 
 @pytest.mark.parametrize("changes", [
@@ -349,5 +362,5 @@ def test_live_lab_delivery_rules():
     assert "(needs.scan.result == 'failure' ||" in condition
     assert "(needs.scan.result == 'success' && needs.scan.outputs.result == 'drift')" in condition
     assert ("(needs.scan.result == 'success' && needs.scan.outputs.result == 'clean' && "
-            "github.event_name == 'workflow_dispatch' && inputs.notify_clean)") in condition
+            "(github.event_name == 'schedule' || inputs.notify_clean))") in condition
     assert "head_commit" not in condition and "'push'" not in condition
