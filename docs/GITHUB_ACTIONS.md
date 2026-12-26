@@ -1152,9 +1152,14 @@ Minute 17 avoids the start of the hour, when GitHub is often busy. [Scheduled ru
 3. Open **Summary** and compare the counts with your last manual scan.
 4. Open `notify` and look for `Slack confirmed delivery of the live AWS lab notification.`
 5. In Slack, match the run number to GitHub. For a clean scan, look for `No drift detected.` and the download link.
-6. If a message is missing, look for the run in GitHub first. A scan that never starts cannot send a message. If the run exists, [check Slack delivery](#slack-notification-errors).
 
-For example, GitHub started [scheduled run #14](https://github.com/heyohjayy/DriftCTL/actions/runs/51952861454) at 2:14 p.m. WAT on December 26, 2026. The clean confirmation reached `#drift-alerts` at 2:15 p.m. See the [scan results and delivery times](VALIDATION.md#sprint-4a3---scheduled-aws-scan-and-slack-delivery).
+   In the example below, look at the lower message in `#drift-alerts`. Slack received the result of [scheduled run #14](https://github.com/heyohjayy/DriftCTL/actions/runs/51952861454) at 14:15 West Africa Time (WAT) on December 26, 2026. The 09:20 message came from [manual run #13](https://github.com/heyohjayy/DriftCTL/actions/runs/51920957651).
+
+   ![Slack shows manual run #13 above scheduled run #14. Run #14 reported two expected resources, two live resources and zero findings.](screenshots/57-sprint4a3-scheduled-aws-scan-slack.png)
+
+   In Slack, select **View workflow run** under your result to open the matching run in GitHub. See the [scan results and delivery times for run #14](VALIDATION.md#sprint-4a3---scheduled-aws-scan-and-slack-delivery).
+
+6. If a message is missing, look for the run in GitHub first. A scan that never starts cannot send a message. If the run exists, [check Slack delivery](#slack-notification-errors).
 
 <details>
 <summary>List scheduled scans with GitHub CLI</summary>

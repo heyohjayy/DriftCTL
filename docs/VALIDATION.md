@@ -45,7 +45,7 @@ The [six-hour schedule](https://github.com/heyohjayy/DriftCTL/blob/986fceb3857a4
 | DriftCTL finished the comparison | 2:14:54 p.m. | 13:14:54 | The [scan job](https://github.com/heyohjayy/DriftCTL/actions/runs/51952861454/job/160628445752) found 2 expected resources, 2 live resources and 0 findings. |
 | Slack accepted the clean notification | 2:15:07 p.m. | 13:15:07 | The [notify job](https://github.com/heyohjayy/DriftCTL/actions/runs/51952861454/job/160628614894) logged `Slack confirmed delivery of the live AWS lab notification.` |
 
-The operator confirmed that the clean message reached `#drift-alerts` at 2:15 p.m. West Africa Time (WAT). We left six-hour monitoring active for both lab resources.
+[Screenshot 57](screenshots/README.md#57---scheduled-aws-scan-in-slack) shows the clean result for run #14 in `#drift-alerts` at 14:15 West Africa Time (WAT). The earlier message came from a manual scan. We left six-hour monitoring active for both lab resources.
 
 See the [earlier drift alert and recovery tests](screenshots/README.md#54---live-aws-drift-alert-in-slack) and [how to verify a scheduled scan](GITHUB_ACTIONS.md#8c-verify-the-first-scheduled-scan).
 

@@ -299,7 +299,7 @@ These screenshots show our first [GitHub and AWS access test](../GITHUB_ACTIONS.
 
 ## Sprint 4A.3 - Live AWS Lab Scan
 
-Screenshots 48 to 56 show earlier lab runs and Slack tests. The [Sprint 4A.3 validation record](../VALIDATION.md#sprint-4a3---scheduled-aws-scan-and-slack-delivery) links to scheduled run #14 and its Slack delivery log.
+Screenshots 48 to 56 show the lab scans and Slack tests. [Screenshot 57](#57---scheduled-aws-scan-in-slack) shows the result of the scheduled scan.
 
 ### 48 - Clean AWS Lab Report
 
@@ -374,3 +374,13 @@ The **View workflow run** link in screenshot 54 opens [the drift run](https://gi
 After we [restored the original tag](../GITHUB_ACTIONS.md#restore-the-lab-after-the-slack-test), the [recovery run](https://github.com/heyohjayy/DriftCTL/actions/runs/51593934811) reported zero findings. We turned Slack off for this run, so GitHub skipped `notify`.
 
 ![The clean scan shows zero findings and one artifact with the report and audit log.](56-sprint4a3-live-aws-clean-after-slack-test.png)
+
+### 57 - Scheduled AWS Scan in Slack
+
+`57-sprint4a3-scheduled-aws-scan-slack.png`
+
+On December 26, 2026, `#drift-alerts` received two clean results from the lab in Ireland (`eu-west-1`). The first came from [manual run #13](https://github.com/heyohjayy/DriftCTL/actions/runs/51920957651) at 09:20 West Africa Time (WAT). The second came from [scheduled run #14](https://github.com/heyohjayy/DriftCTL/actions/runs/51952861454) at 14:15 WAT. The six-hour schedule applies only to automatic scans.
+
+![The lower Slack message shows run #14 at 14:15 with two expected resources, two live resources and no drift.](57-sprint4a3-scheduled-aws-scan-slack.png)
+
+See the [Sprint 4A.3 validation record](../VALIDATION.md#sprint-4a3---scheduled-aws-scan-and-slack-delivery) for the delivery log. Follow [step 8c](../GITHUB_ACTIONS.md#8c-verify-the-first-scheduled-scan) to match a Slack message to a scheduled run.
