@@ -33,6 +33,22 @@ See the [GitHub Actions guide](GITHUB_ACTIONS.md#6-compare-your-results-with-the
 The monitor rejects incomplete or inconsistent evidence.
 You can stop after this test. The live lab below requires separate AWS access.
 
+## Sprint 4A.3 - Scheduled AWS scan and Slack delivery
+
+We completed Sprint 4A.3 on December 26, 2026. GitHub triggered [run #14](https://github.com/heyohjayy/DriftCTL/actions/runs/51952861454) on `main` with the `schedule` event. The read-only scan compared Terraform state in S3 with the lab VPC and security group in Ireland (`eu-west-1`).
+
+The [six-hour schedule](https://github.com/heyohjayy/DriftCTL/blob/986fceb3857a4e85c01654040a315a343799dc88/.github/workflows/aws-lab-scan.yml#L15-L16) called for a 1:17 p.m. start in Nigeria. GitHub started the run about 57 minutes late. Slack accepted the result about 41 seconds after the run started.
+
+| Event | Nigeria (WAT) | UTC | Evidence |
+| --- | --- | --- | --- |
+| GitHub started the workflow | 2:14:27 p.m. | 13:14:27 | [Run #14](https://github.com/heyohjayy/DriftCTL/actions/runs/51952861454) ran on commit `986fceb`. |
+| DriftCTL finished the comparison | 2:14:54 p.m. | 13:14:54 | The [scan job](https://github.com/heyohjayy/DriftCTL/actions/runs/51952861454/job/160628445752) found 2 expected resources, 2 live resources and 0 findings. |
+| Slack accepted the clean notification | 2:15:07 p.m. | 13:15:07 | The [notify job](https://github.com/heyohjayy/DriftCTL/actions/runs/51952861454/job/160628614894) logged `Slack confirmed delivery of the live AWS lab notification.` |
+
+The operator confirmed that the clean message reached `#drift-alerts` at 2:15 p.m. West Africa Time (WAT). We left six-hour monitoring active for both lab resources.
+
+See the [earlier drift alert and recovery tests](screenshots/README.md#54---live-aws-drift-alert-in-slack) and [how to verify a scheduled scan](GITHUB_ACTIONS.md#8c-verify-the-first-scheduled-scan).
+
 ## Before You Start
 
 Install these tools before beginning:

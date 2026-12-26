@@ -157,6 +157,8 @@ If you already have an app, open it and start at item 4.
 
 Paste the URL only into the GitHub secret in step 3c.
 
+To use the [DriftCTL icon](../assets/driftctl-slack.png), download the PNG. In the [app settings](https://api.slack.com/apps), open **Basic Information** → **Display Information**. Upload the PNG as the app icon and save the change. The icon appears beside the app name in Slack.
+
 If Slack requires approval, ask your workspace administrator to approve the app. See [Slack's webhook guide](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/).
 
 </details>
@@ -1151,6 +1153,8 @@ Minute 17 avoids the start of the hour, when GitHub is often busy. [Scheduled ru
 4. Open `notify` and look for `Slack confirmed delivery of the live AWS lab notification.`
 5. In Slack, match the run number to GitHub. For a clean scan, look for `No drift detected.` and the download link.
 6. If a message is missing, look for the run in GitHub first. A scan that never starts cannot send a message. If the run exists, [check Slack delivery](#slack-notification-errors).
+
+For example, GitHub started [scheduled run #14](https://github.com/heyohjayy/DriftCTL/actions/runs/51952861454) at 2:14 p.m. WAT on December 26, 2026. The clean confirmation reached `#drift-alerts` at 2:15 p.m. See the [scan results and delivery times](VALIDATION.md#sprint-4a3---scheduled-aws-scan-and-slack-delivery).
 
 <details>
 <summary>List scheduled scans with GitHub CLI</summary>

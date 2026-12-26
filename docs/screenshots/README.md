@@ -299,7 +299,7 @@ These screenshots show our first [GitHub and AWS access test](../GITHUB_ACTIONS.
 
 ## Sprint 4A.3 - Live AWS Lab Scan
 
-Screenshots 48 to 56 show earlier lab runs and Slack tests. To verify a [scheduled run](../GITHUB_ACTIONS.md#step-8-monitor-the-aws-lab-every-six-hours), look for the **Schedule** event on the default branch.
+Screenshots 48 to 56 show earlier lab runs and Slack tests. The [Sprint 4A.3 validation record](../VALIDATION.md#sprint-4a3---scheduled-aws-scan-and-slack-delivery) links to scheduled run #14 and its Slack delivery log.
 
 ### 48 - Clean AWS Lab Report
 
