@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="20 4 486 342" role="img" aria-labelledby="title">
+  <title id="title">DriftCTL</title>
+  <rect x="20" y="4" width="486" height="342" rx="20" fill="#fff"/>
+  <g id="symbol" fill="#000" transform="translate(177.74 44.74) scale(1.7052)">
+    <path d="M1 5H30L65 40H36ZM1 16L30 45V77Q1 77 1 48Z"/>
+    <path transform="rotate(180 50 50)" d="M1 5H30L65 40H36ZM1 16L30 45V77Q1 77 1 48Z"/>
+  </g>
+  <g id="wordmark" fill="#000" fill-rule="evenodd" transform="translate(75.5 248.680934) scale(0.486381323)">
+    <path d="M0 0H51C85 0 105 18 105 50S85 100 51 100H0V31H24V79H50Q80 79 80 50Q80 21 50 21H0Z"/>
+    <path transform="translate(118 0)" d="M0 0H62Q98 0 98 34Q98 58 74 64L106 100H75L46 67H24V100H0V47H59Q73 47 73 34Q73 21 59 21H0Z"/>
+    <path transform="translate(232 0)" d="M0 0H24V100H0Z"/>
+    <path transform="translate(270 0)" d="M0 0H93L72 21H0ZM0 42H82L61 63H24V100H0Z"/>
+    <path transform="translate(366 0)" d="M0 0H102L81 21H0ZM37 31H61V100H37Z"/>
+    <path transform="translate(465 0)" d="M102 23L83 39Q75 20 53 20C36 20 25 32 25 50C25 68 36 80 53 80Q75 80 84 61L103 77Q86 102 53 102C21 102 0 81 0 50S21 -2 53 -2Q86 -2 102 23Z"/>
+    <path transform="translate(574 0)" d="M0 0H102L81 21H0ZM37 31H61V100H37Z"/>
+    <path transform="translate(677 0)" d="M0 0H24V79H94L73 100H0Z"/>
+  </g>
+</svg>
