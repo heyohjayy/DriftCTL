@@ -1,6 +1,5 @@
 <h1 align="center">
-  <img src="assets/driftctl-logo.png" alt="DriftCTL alignment mark" height="82" valign="middle">
-  <img src="assets/driftctl-wordmark-gradient.svg" alt="DriftCTL" height="82" valign="middle">
+  <img src="assets/driftctl-logo.svg" alt="DriftCTL" width="244">
 </h1>
 
 <p align="center"><strong>Infrastructure Drift Control Platform</strong></p>
