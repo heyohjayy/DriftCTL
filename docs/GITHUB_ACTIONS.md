@@ -7,7 +7,7 @@ Try DriftCTL without AWS in section 1. For a live scan of the two Terraform reso
 | Try a scan and see a Slack alert without AWS | [Run a dry scan with sample data](#1-run-a-dry-scan-with-github-actions) |
 | Scan the live AWS lab in Ireland | [Set up the lab](#2-scan-the-live-aws-lab) or [run the scan again](#step-4-run-the-live-aws-lab-scan). |
 | Send a live AWS result to Slack | [Connect the lab to Slack](#step-7-send-a-live-aws-result-to-slack) after the first successful scan. Then [test a drift alert](#test-a-live-drift-alert-optional). |
-| Monitor the AWS lab every six hours | [Prepare, enable or pause live monitoring](#step-8-monitor-the-aws-lab-every-six-hours). This repository schedules live scans on `main`. |
+| Monitor the AWS lab every six hours | [Set up live monitoring](#step-8-monitor-the-aws-lab-every-six-hours). Slack reports each scheduled result, including clean scans. |
 | Find out why a run failed or a message did not arrive | [Troubleshooting](#3-troubleshooting) |
 
 ## 1. Run a dry scan with GitHub Actions
@@ -847,7 +847,7 @@ Start with a reviewed copy of this project in your own repository. The live work
 | [aws-oidc-test.yml](../.github/workflows/aws-oidc-test.yml) | Tests access without downloading the state file. |
 | [aws-lab-scan.yml](../.github/workflows/aws-lab-scan.yml) | Starts the job, requests AWS credentials and uploads clean results. |
 | [aws_lab_scan.py](../scripts/aws_lab_scan.py) | Reads the state, queries AWS, runs DriftCTL and verifies the evidence. |
-| [slack_notify.py](../scripts/slack_notify.py) | Sends an optional lab summary to Slack in a separate job. |
+| [slack_notify.py](../scripts/slack_notify.py) | Sends the result to Slack in a separate job. |
 | [Terraform provider files](../infra/terraform/aws-lab-scan/) | Install the AWS provider version that reads the lab state. |
 | [pyproject.toml](../pyproject.toml), [README.md](../README.md) and [src/driftctl](../src/driftctl/) | Install the scanner from the same revision as the workflow. |
 
@@ -990,7 +990,7 @@ Other workflows on an allowed branch can request the same [environment secret](h
 
 #### 7b. Start one scan with Slack delivery
 
-These options apply to one manual run. The [schedule](#step-8-monitor-the-aws-lab-every-six-hours) has its own alert rules.
+These options apply to one manual run. [Scheduled scans](#step-8-monitor-the-aws-lab-every-six-hours) report clean results, drift and failures automatically.
 
 1. Open **Actions** → **DriftCTL live AWS lab scan** → **Run workflow**.
 2. Choose the branch from step 3a.
@@ -1039,7 +1039,7 @@ Open the link that GitHub CLI returns or find the new run under **Actions** → 
 3. Select `notify` → **Send one live AWS lab result to Slack**.
 4. Look for `Slack confirmed delivery of the live AWS lab notification.`
 5. Open the Slack channel you chose in step 7a.
-6. For the clean test, look for `DriftCTL | AWS lab clean`. The message lists two expected resources, two live resources and zero findings.
+6. For the clean test, look for `DriftCTL | AWS lab clean`. The message lists two expected resources, two live resources and zero findings. New messages also show the GitHub run number and say `No drift detected.`
 
    ![DriftCTL reports zero findings in Ireland and links to the report, audit log and GitHub run.](screenshots/53-sprint4a3-live-aws-slack-clean.jpg)
 
@@ -1097,9 +1097,11 @@ The [live workflow](../.github/workflows/aws-lab-scan.yml) reads the same two AW
 
 | Result | What appears in GitHub | What goes to Slack |
 | --- | --- | --- |
-| Clean | Zero findings. The report and audit log stay available for seven days. | No message. |
+| Clean | Zero findings. The report and audit log stay available for seven days. | One confirmation with `No drift detected.`, the counts and links to the download and run. |
 | Drift detected | The summary shows counts. Detailed findings stay private. | One alert with counts and a link to the run. |
 | Scan failed | The failed step shows where the scan stopped. | One failure alert with a link to the run. |
+
+Each message includes the GitHub run number. Use it to match a Slack message to the scan in **Actions**. Manual scans also use run numbers, so a gap alone does not prove that a scheduled scan was missed.
 
 Each new scan can report the same unresolved drift. GitHub skips delivery for canceled runs, skipped scans and repeat attempts of the same run.
 
@@ -1146,7 +1148,9 @@ Minute 17 avoids the start of the hour, when GitHub is often busy. [Scheduled ru
 1. After the next start time, open **Actions** → **DriftCTL live AWS lab scan**.
 2. Look for the **Schedule** event on the default branch. A manual run does not confirm the schedule.
 3. Open **Summary** and compare the counts with your last manual scan.
-4. For a clean scan, look for one artifact and a skipped `notify` job. For drift or failure, follow the Slack link back to this run.
+4. Open `notify` and look for `Slack confirmed delivery of the live AWS lab notification.`
+5. In Slack, match the run number to GitHub. For a clean scan, look for `No drift detected.` and the download link.
+6. If a message is missing, look for the run in GitHub first. A scan that never starts cannot send a message. If the run exists, [check Slack delivery](#slack-notification-errors).
 
 <details>
 <summary>List scheduled scans with GitHub CLI</summary>
@@ -1229,7 +1233,7 @@ Make sure that the ARN ends in `:user/driftctl-lab-admin`. If the profile does n
 
 | Symptom | What to do |
 | --- | --- |
-| GitHub skipped `notify` for the lab | Clean scheduled scans and repeat attempts skip Slack. For a clean confirmation, [start a manual run](#7b-start-one-scan-with-slack-delivery) with both boxes selected. |
+| GitHub skipped `notify` for the lab | Check whether the scan was canceled, skipped or a repeat attempt. For a manual clean confirmation, [select both boxes](#7b-start-one-scan-with-slack-delivery). For a scheduled run, compare your `notify` condition with the [current workflow](../.github/workflows/aws-lab-scan.yml). |
 | GitHub blocked `notify` | Review the default branch rule in [step 7a](#7a-limit-slack-access-to-the-default-branch). Keep the AWS role unchanged. |
 | GitHub skipped `notify` for a sample | For manual runs, repeat [step 4](#step-4-send-test-notifications) on the default branch. For `clean`, select both boxes. For [scheduled samples](#optional-schedule-the-sample-scan-every-six-hours), set `DRIFTCTL_SAMPLE_SLACK` to `true`. |
 | Missing or invalid webhook | Make sure that `slack-notifications` contains the environment secret `SLACK_WEBHOOK_URL` for your channel. |

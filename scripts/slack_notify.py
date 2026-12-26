@@ -14,10 +14,13 @@ class DeliveryError(Exception):
 
 def lab_message(env: Mapping[str, str], run_url: str, links: list[str]) -> tuple[str, str]:
     """Use only validated counts and GitHub links. Never accept free text from the lab."""
-    region = "Live AWS lab | Ireland (eu-west-1)"
+    context = "Live AWS lab | Ireland (eu-west-1)"
+    run_number = env.get("GITHUB_RUN_NUMBER", "")
+    if re.fullmatch(r"[1-9][0-9]*", run_number):
+        context += f" | Run #{run_number}"
     if env["MONITOR_RESULT"] == "failure":
         return "⚠️ DriftCTL | AWS LAB RUN FAILED", (
-            f"{region}\nOpen the failed step in GitHub before using any results."
+            f"{context}\nOpen the failed step in GitHub before using any results."
         )
     if env["MONITOR_RESULT"] != "success":
         raise DeliveryError("Unexpected lab job result.")
@@ -27,12 +30,12 @@ def lab_message(env: Mapping[str, str], run_url: str, links: list[str]) -> tuple
     artifact = env.get("ARTIFACT_ID", "")
     if live not in ("0", "1", "2") or not re.fullmatch(r"0|[1-9][0-9]{0,5}", findings):
         raise DeliveryError("Invalid AWS lab counts.")
-    detail = f"{region}\nExpected: 2 | Live: {live} | Findings: {findings}"
+    detail = f"{context}\nExpected: 2 | Live: {live} | Findings: {findings}"
     if env["LAB_RESULT"] == "clean" and live == "2" and findings == "0":
         if not re.fullmatch(r"[1-9][0-9]*", artifact):
             raise DeliveryError("Missing clean lab evidence.")
         links.insert(0, f"<{run_url}/artifacts/{artifact}|Download report and audit log>")
-        return "🟢 DriftCTL | AWS lab clean", detail
+        return "🟢 DriftCTL | AWS lab clean", f"{detail}\nNo drift detected."
     if env["LAB_RESULT"] == "drift" and findings != "0" and not artifact:
         return "⚠️ DriftCTL | AWS LAB DRIFT DETECTED", (
             f"{detail}\nReview the lab changes. DriftCTL did not modify AWS."

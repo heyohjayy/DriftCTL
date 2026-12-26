@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [Scheduled AWS lab scans](GITHUB_ACTIONS.md#step-8-monitor-the-aws-lab-every-six-hours) now send a Slack confirmation for clean results. Live Slack messages include the GitHub run number.
+
 ## [1.2.0](https://github.com/heyohjayy/DriftCTL/releases/tag/v1.2.0) - 2026-12-24
 
 Install the [DriftCTL command](https://pypi.org/project/drift-control/1.2.0/) from PyPI. For automation, follow the [GitHub Actions guide](GITHUB_ACTIONS.md) to add the workflow files to your repository.

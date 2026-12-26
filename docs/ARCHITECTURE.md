@@ -24,7 +24,7 @@ flowchart TD
     AWS -->|Current resource values| D
     D -->|Verified counts| A["Run summary"]
     D -->|Clean scan only| E["Report and audit log"]
-    G -->|Job result and verified counts if available| N["Optional job in slack-notifications"]
+    G -->|Job result and verified counts if available| N["Slack job in slack-notifications"]
     N -->|Summary and GitHub links| L["Slack channel"]
 ```
 
@@ -34,9 +34,9 @@ The [lab script](../scripts/aws_lab_scan.py) passes the converted state to `--ex
 
 Raw state, inventory and detailed findings stay on the temporary runner. The job validates the report and audit log before publishing clean results. See the [live lab instructions](GITHUB_ACTIONS.md#step-4-run-the-live-aws-lab-scan).
 
-The [Slack job](GITHUB_ACTIONS.md#step-7-send-a-live-aws-result-to-slack) runs separately from the AWS job. Only the delivery step receives the webhook. A manual run sends alerts only when requested. A clean confirmation requires both manual options.
+The [Slack job](GITHUB_ACTIONS.md#step-7-send-a-live-aws-result-to-slack) runs separately from the AWS job. Only the delivery step receives the webhook. Manual runs send alerts on request. For a clean confirmation on a manual run, select both Slack options.
 
-Each scheduled run sends one alert for drift or a failed scan. Clean scans save the report and audit log for seven days and skip Slack. Drift alerts include counts and a run link. Failure alerts link to the run without reporting partial counts. Canceled runs, skipped scans and repeat attempts skip delivery.
+Each scheduled scan sends one Slack message with its GitHub run number and a link to the run. A clean result includes the counts and a link to the report and audit log for seven days. Drift alerts include counts only. Failure alerts omit partial counts. Canceled runs, skipped scans and repeat attempts skip delivery. If GitHub never starts a run, the workflow cannot send a message.
 
 ## Design Goals
 

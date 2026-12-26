@@ -101,7 +101,7 @@ jobs:
 
   notify:
     needs: scan
-    # Scheduled scans alert on drift or failure. Clean confirmations are manual only.
+    # Every scheduled scan reports its result. Only manual scans use the Slack options.
     # A skipped scan (for example, on another branch) cannot reach the webhook.
     if: >-
       ${{ !cancelled() && github.run_attempt == '1' &&
@@ -110,7 +110,7 @@ jobs:
           (needs.scan.result == 'failure' ||
            (needs.scan.result == 'success' && needs.scan.outputs.result == 'drift') ||
            (needs.scan.result == 'success' && needs.scan.outputs.result == 'clean' &&
-            github.event_name == 'workflow_dispatch' && inputs.notify_clean)) }}
+            (github.event_name == 'schedule' || inputs.notify_clean))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 3
     environment: slack-notifications
