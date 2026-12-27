@@ -6,14 +6,14 @@ DriftCTL is a local, read-only comparison engine. It compares the infrastructure
 
 The [AWS lab workflow](../.github/workflows/aws-lab-scan.yml) compares the VPC and security group recorded in S3 with their current AWS settings. The [sample workflow](../examples/drift-monitor.yml) uses sample files. Its separate schedule stays off by default.
 
-GitHub runs the live scan [every six hours](GITHUB_ACTIONS.md#step-8-monitor-the-aws-lab-every-six-hours) on `main`. You can also start it manually. The workflow, GitHub environment and AWS role must all allow the same repository branch. Pushes and pull requests never start the live scan. Manual and scheduled runs share one queue so a new run cannot interrupt a scan in progress.
+The live scan runs manually on `main`. The optional [six-hour schedule](GITHUB_ACTIONS.md#step-8-monitor-the-aws-lab-every-six-hours) is off. The workflow, GitHub environment and AWS role must all allow the same repository branch. Pushes and pull requests never start the live scan. Manual and scheduled runs share one queue so a new run cannot interrupt a scan in progress.
 
 ```mermaid
 flowchart TD
     T["Lab operator runs Terraform"] -->|Creates the network| AWS["AWS in Ireland"]
     T -->|Saves state| S["Private S3 bucket"]
     M["Manual run on main"] --> G["Scan in aws-drift-lab"]
-    H["Every six hours on main"] --> G
+    H["Optional six-hour schedule on main (off by default)"] --> G
     G -->|OpenID Connect| R["AWS read-only role"]
     R -->|Temporary credentials| J["GitHub runner"]
     J -->|GetObject for one key| S

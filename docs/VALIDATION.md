@@ -45,7 +45,15 @@ The [six-hour schedule](https://github.com/heyohjayy/DriftCTL/blob/986fceb3857a4
 | DriftCTL finished the comparison | 2:14:54 p.m. | 13:14:54 | The [scan job](https://github.com/heyohjayy/DriftCTL/actions/runs/51952861454/job/160628445752) found 2 expected resources, 2 live resources and 0 findings. |
 | Slack accepted the clean notification | 2:15:07 p.m. | 13:15:07 | The [notify job](https://github.com/heyohjayy/DriftCTL/actions/runs/51952861454/job/160628614894) logged `Slack confirmed delivery of the live AWS lab notification.` |
 
-[Screenshot 57](screenshots/README.md#57---scheduled-aws-scan-in-slack) shows the clean result for run #14 in `#drift-alerts` at 14:15 West Africa Time (WAT). The earlier message came from a manual scan. We left six-hour monitoring active for both lab resources.
+[Screenshot 57](screenshots/README.md#57---scheduled-aws-scan-in-slack) shows three later scheduled scans in `#drift-alerts`. Each scan found both expected resources and zero differences.
+
+| Date | GitHub run | Slack accepted the message (WAT) |
+| --- | --- | --- |
+| December 26, 2026 | [#15](https://github.com/heyohjayy/DriftCTL/actions/runs/52014433793) | [22:56:52](https://github.com/heyohjayy/DriftCTL/actions/runs/52014433793/job/160824311288) |
+| December 27, 2026 | [#16](https://github.com/heyohjayy/DriftCTL/actions/runs/52065216896) | [06:52:46](https://github.com/heyohjayy/DriftCTL/actions/runs/52065216896/job/160987345438) |
+| December 27, 2026 | [#17](https://github.com/heyohjayy/DriftCTL/actions/runs/52115493862) | [14:27:53](https://github.com/heyohjayy/DriftCTL/actions/runs/52115493862/job/161148205096) |
+
+The schedule requested a scan every six hours. Both gaps between Slack messages exceeded seven hours. After these tests, we turned off the schedule and kept manual scans available.
 
 See the [earlier drift alert and recovery tests](screenshots/README.md#54---live-aws-drift-alert-in-slack) and [how to verify a scheduled scan](GITHUB_ACTIONS.md#8c-verify-the-first-scheduled-scan).
 

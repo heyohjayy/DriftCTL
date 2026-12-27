@@ -11,9 +11,9 @@ on:
         description: Also send a confirmation when the live scan is clean
         type: boolean
         default: false
-  # When copying this file, comment out both lines until you test AWS and Slack.
-  schedule:
-    - cron: '17 */6 * * *'
+  # Optional. Enable only after testing manual scans and Slack delivery.
+  # schedule:
+  #   - cron: '17 */6 * * *'
 
 permissions: {}
 

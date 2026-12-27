@@ -333,7 +333,7 @@ In the DriftCTL repository, use [Drift monitor (offline)](../.github/workflows/d
 ## 2. Scan the live AWS lab
 
 > [!IMPORTANT]
-> The live scan covers one Terraform-managed VPC and one security group in Ireland. This repository schedules live scans every six hours. In your own copy, [turn off the schedule](#3g-prepare-the-workflow-files) before your first manual scan. Both manual Slack options start unchecked.
+> The live scan covers one Terraform-managed VPC and one security group in Ireland. Start it manually. The [six-hour schedule](#step-8-monitor-the-aws-lab-every-six-hours) is off by default. Both manual Slack options start unchecked.
 > The sample schedule in section 1 only repeats the clean sample. It cannot start a live AWS scan.
 
 ### How live monitoring works
@@ -860,7 +860,7 @@ Start with a reviewed copy of this project in your own repository. The live work
 2. Find `jobs.verify.if` in `aws-oidc-test.yml` and `jobs.scan.if` in `aws-lab-scan.yml`.
 3. In both conditions, replace `heyohjayy/DriftCTL` with your own `OWNER/REPOSITORY`.
 4. If your default branch differs from `main`, replace `refs/heads/main` in both conditions. Keep the `refs/heads/` prefix.
-5. In your copy of `aws-lab-scan.yml`, find `schedule` and `cron` above `permissions:`. Before you save, make both lines match the example below. The `#` tells GitHub to ignore each line.
+5. In your copy of `aws-lab-scan.yml`, find `schedule` and `cron` above `permissions:`. Leave both lines commented out as shown below.
 
    ```yaml
      # schedule:
@@ -1093,7 +1093,7 @@ Restore the original tag even if the scan fails or Slack receives no message.
 ### Step 8. Monitor the AWS lab every six hours
 
 > [!IMPORTANT]
-> The live schedule is active on `main` in `heyohjayy/DriftCTL`. For a new lab, keep it off as shown in [step 3g](#3g-prepare-the-workflow-files). Complete step 8a before you enable it in step 8b.
+> The live schedule is off on `main`. You can still [run a manual scan](#step-4-run-the-live-aws-lab-scan). To enable the schedule in your repository, complete step 8a first.
 
 The [live workflow](../.github/workflows/aws-lab-scan.yml) reads the same two AWS resources as a manual scan. GitHub runs it even when your computer is off. The sample schedule and `DRIFTCTL_SAMPLE_SLACK` setting have no effect on this workflow.
 
@@ -1153,11 +1153,11 @@ Minute 17 avoids the start of the hour, when GitHub is often busy. [Scheduled ru
 4. Open `notify` and look for `Slack confirmed delivery of the live AWS lab notification.`
 5. In Slack, match the run number to GitHub. For a clean scan, look for `No drift detected.` and the download link.
 
-   In the example below, look at the lower message in `#drift-alerts`. Slack received the result of [scheduled run #14](https://github.com/heyohjayy/DriftCTL/actions/runs/51952861454) at 14:15 West Africa Time (WAT) on December 26, 2026. The 09:20 message came from [manual run #13](https://github.com/heyohjayy/DriftCTL/actions/runs/51920957651).
+   In this example, GitHub started three scheduled scans. Slack received [run #15](https://github.com/heyohjayy/DriftCTL/actions/runs/52014433793) at 22:56 on December 26, 2026. On December 27, [run #16](https://github.com/heyohjayy/DriftCTL/actions/runs/52065216896) arrived at 06:52 and [run #17](https://github.com/heyohjayy/DriftCTL/actions/runs/52115493862) at 14:27. All times are West Africa Time (WAT).
 
-   ![Slack shows manual run #13 above scheduled run #14. Run #14 reported two expected resources, two live resources and zero findings.](screenshots/57-sprint4a3-scheduled-aws-scan-slack.png)
+   ![Slack shows three clean AWS lab scans in #drift-alerts. Runs #15, #16 and #17 each reported two expected resources, two live resources and zero findings.](screenshots/57-sprint4a3-scheduled-aws-scan-slack.png)
 
-   In Slack, select **View workflow run** under your result to open the matching run in GitHub. See the [scan results and delivery times for run #14](VALIDATION.md#sprint-4a3---scheduled-aws-scan-and-slack-delivery).
+   In Slack, select **View workflow run** under a message to open the matching run in GitHub. The [delivery times](VALIDATION.md#sprint-4a3---scheduled-aws-scan-and-slack-delivery) can be more than six hours apart if GitHub delays a run.
 
 6. If a message is missing, look for the run in GitHub first. A scan that never starts cannot send a message. If the run exists, [check Slack delivery](#slack-notification-errors).
 
