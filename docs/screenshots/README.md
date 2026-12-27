@@ -1,225 +1,206 @@
-# Screenshot Evidence
+# DriftCTL evidence index
 
-This index shows screenshots from DriftCTL setup and validation. Each entry shows the sequential filename followed by the image itself. The screenshots demonstrate local setup, fixture evaluation, read-only AWS access, controlled drift detection, remediation, and clean post-remediation results.
+Find a screenshot by the task you want to compare. The guides show each screenshot beside the step that produced it.
 
-> [!NOTE]
-> Screenshots record validation evidence only. For first-time product use against your own Terraform-managed environment, read [`docs/USAGE.md`](../USAGE.md). For the controlled validation procedures behind this evidence, read [`docs/VALIDATION.md`](../VALIDATION.md).
+| Evidence | Screenshots | Instructions |
+| --- | --- | --- |
+| [Local setup and offline scan](#local-setup-and-offline-scan) | 01a to 03c | [Install and test from source](../VALIDATION.md#1-clone-the-repository) |
+| [Network, IAM and DNS tests](#network-iam-and-dns-tests) | 04a to 11 | [Prepare the validation lab](../VALIDATION.md#5-prepare-a-non-production-validation-environment) |
+| [Load balancer, database and routing tests](#load-balancer-database-and-routing-tests) | 12 to 17 | [Tests 8 to 10](../VALIDATION.md#application-facing-infrastructure-validation) |
+| [ECS, Lambda and EKS tests](#ecs-lambda-and-eks-tests) | 18 to 30 | [Choose the tests](../VALIDATION.md#choose-the-tests) |
+| [Sample scans and Slack alerts](#sample-scans-and-slack-alerts) | 31 to 36 | [Compare the sample results](../GITHUB_ACTIONS.md#step-5-compare-your-results-with-the-screenshots) |
+| [AWS permissions and Terraform state in S3](#aws-permissions-and-terraform-state-in-s3) | 37 to 42 | [Set up the S3 backend](../GITHUB_ACTIONS.md#step-1-configure-remote-terraform-state) |
+| [GitHub authentication with AWS](#github-authentication-with-aws) | 43 to 47 | [Configure OpenID Connect](../GITHUB_ACTIONS.md#step-3-configure-github-authentication-with-aws) |
+| [Live AWS lab scans](#live-aws-lab-scans) | 48 to 51 | [Run the live scan](../GITHUB_ACTIONS.md#step-4-run-the-live-aws-lab-scan) |
+| [Live AWS notifications in Slack](#live-aws-notifications-in-slack) | 52 to 57 | [Test Slack delivery](../GITHUB_ACTIONS.md#step-7-send-a-live-aws-result-to-slack) or [verify a scheduled scan](../GITHUB_ACTIONS.md#8c-verify-the-first-scheduled-scan) |
 
-### 01a - Local Python Environment Setup
+These screenshots record earlier tests. Use the linked instructions for current commands, profiles and branch names. For your own AWS environment, start with the [usage guide](../USAGE.md#6-choose-your-first-scan).
 
-`01a-local-environment-setup.png`
-![01a-local-environment-setup](01a-local-environment-setup.png)
+## Local setup and offline scan
 
-### 01b - DriftCTL Installation
+The [offline example](../VALIDATION.md#4-run-the-safe-offline-demonstration) uses two local files. Its results differ from the GitHub Actions samples in screenshots 31 to 36.
 
-`01b-local-environment-setup.png`
-![01b-local-environment-setup](01b-local-environment-setup.png)
+### 01a - Local Python environment setup
 
-### 02 - Automated Tests Passing
+Screenshots 01a and 01b show an earlier build. Follow the [current installation steps](../VALIDATION.md#2-create-a-python-environment) for the package and commands.
 
-`02-tests-passing.png`
-![02-tests-passing](02-tests-passing.png)
+![The terminal shows the Python environment used for local testing.](01a-local-environment-setup.png)
 
-### 03a - Offline Drift Summary
+### 01b - DriftCTL installation
 
-`03a-offline-drift-summary.png`
-![03a-offline-drift-summary](03a-offline-drift-summary.png)
+![The terminal shows the installation of DriftCTL in the project environment.](01b-local-environment-setup.png)
 
-### 03b - Offline Drift Findings, Middle Section
+### 02 - Automated tests passing
 
-`03b-offline-drift-findings-middle.png`
-![03b-offline-drift-findings-middle](03b-offline-drift-findings-middle.png)
+![The automated tests passed in the checkout used for this run.](02-tests-passing.png)
 
-### 03c - Offline Drift Findings, Final Section
+### 03a - Offline drift summary
 
-`03c-offline-drift-findings-end.png`
-![03c-offline-drift-findings-end](03c-offline-drift-findings-end.png)
+![The offline scan lists four expected resources, six live resources and seven findings.](03a-offline-drift-summary.png)
 
-### 04a - Read-Only AWS Profile Verification
+### 03b - Offline drift findings, middle section
 
-`04a-read-only-profile-verification.png`
-![04a-read-only-profile-verification](04a-read-only-profile-verification.png)
+![The middle of the offline report shows differences between the two sample files.](03b-offline-drift-findings-middle.png)
 
-### 04b - Clean Scoped Live Baseline
+### 03c - Offline drift findings, final section
 
-`04b-live-baseline-scan.png`
-![04b-live-baseline-scan](04b-live-baseline-scan.png)
+![The end of the offline scan shows the remaining findings and recommendations.](03c-offline-drift-findings-end.png)
 
-### 05 - Minor VPC Tag Drift
+## Network, IAM and DNS tests
 
-`05-minor-tag-drift.png`
-![05-minor-tag-drift](05-minor-tag-drift.png)
+The [baseline](../VALIDATION.md#interpret-the-baseline) is the result before a test change. Compare it with the scan after the operator restores the original settings.
 
-### 06 - Unmanaged In-Scope Security Group
+### 04a - Read-only AWS profile verification
 
-`06-unmanaged-resource.png`
-![06-unmanaged-resource](06-unmanaged-resource.png)
+![The AWS CLI identifies the read-only profile used for the test.](04a-read-only-profile-verification.png)
 
-### 07 - Critical Public SSH Drift
+### 04b - Clean scoped live baseline
 
-`07-critical-security-drift.png`
-![07-critical-security-drift](07-critical-security-drift.png)
+![The live scan reports no drift for resources that match the selected tag.](04b-live-baseline-scan.png)
 
-### 08 - Severe Private Route Drift
+### 05 - Minor VPC tag drift
 
-`08-severe-private-route-drift.png`
-![08-severe-private-route-drift](08-severe-private-route-drift.png)
+![DriftCTL reports a minor change to a VPC tag.](05-minor-tag-drift.png)
 
-### 09 - IAM Policy Attachment Drift
+### 06 - Unmanaged in-scope security group
 
-`09-iam-policy-drift.png`
-![09-iam-policy-drift](09-iam-policy-drift.png)
+![The scan finds an extra security group in AWS that matches the tag filter.](06-unmanaged-resource.png)
 
-### 10 - Route 53 Record Drift
+### 07 - Critical public SSH drift
 
-`10-route53-record-drift.png`
-![10-route53-record-drift](10-route53-record-drift.png)
+![A rule that allows public SSH access produces a critical finding.](07-critical-security-drift.png)
 
-### 11 - Clean Scan After Initial Remediation
+### 08 - Severe private route drift
 
-`11-clean-after-remediation.png`
-![11-clean-after-remediation](11-clean-after-remediation.png)
+![A change to the private route table produces a severe finding.](08-severe-private-route-drift.png)
 
-### 12 - Application Infrastructure Read-Only Access
+### 09 - IAM policy attachment drift
 
-`12-sprint3b-readonly-access-verification.png` - the dedicated collector profile reads NAT, Application Load Balancer, and RDS resources.
+![The live IAM role has a policy attachment that Terraform did not record.](09-iam-policy-drift.png)
 
-![12-sprint3b-readonly-access-verification](12-sprint3b-readonly-access-verification.png)
+### 10 - Route 53 record drift
 
-### 13 - Application Infrastructure Clean Baseline
+![The live Route 53 record differs from the value in Terraform state.](10-route53-record-drift.png)
 
-`13-sprint3b-clean-live-baseline.png` - clean baseline after application infrastructure is applied.
+### 11 - Clean scan after initial remediation
 
-![13-sprint3b-clean-live-baseline](13-sprint3b-clean-live-baseline.png)
+![The scan reports no drift after the original settings are restored.](11-clean-after-remediation.png)
 
-### 14 - Target Group Health-Check Drift
+## Load balancer, database and routing tests
 
-`14-sprint3b-target-group-drift.png` - target-group health-check drift detected as moderate.
+These tests used a separate environment. The [current validation lab](../../infra/terraform/live-validation/README.md) omits the load balancer, RDS instance and NAT gateway.
 
-![14-sprint3b-target-group-drift](14-sprint3b-target-group-drift.png)
+### 12 - Application infrastructure read-only access
 
-### 15 - RDS Deletion-Protection Drift
+![The read-only profile can inspect NAT gateways, Application Load Balancers and RDS instances.](12-application-read-only-access.png)
 
-`15-sprint3b-rds-deletion-protection-drift.png` - weakened RDS deletion protection detected as severe.
+### 13 - Application infrastructure clean baseline
 
-![15-sprint3b-rds-deletion-protection-drift](15-sprint3b-rds-deletion-protection-drift.png)
+![The scan reports no drift for the application resources before testing.](13-application-clean-baseline.png)
 
-### 16 - Private Route Drift
+### 14 - Target group health-check drift
 
-`16-sprint3b-private-route-drift.png` - private default route redirected from NAT to internet gateway and detected as severe.
+![The change to the target group health check path produces a moderate finding.](14-target-group-drift.png)
 
-![16-sprint3b-private-route-drift](16-sprint3b-private-route-drift.png)
+### 15 - RDS deletion-protection drift
 
-### 17 - Application Infrastructure Clean After Remediation
+![Disabling RDS deletion protection produces a severe finding.](15-rds-deletion-protection-drift.png)
 
-`17-sprint3b-clean-after-remediation.png`
-![17-sprint3b-clean-after-remediation](17-sprint3b-clean-after-remediation.png)
+### 16 - Private route drift
 
-### 18 - ECS Fargate Clean Baseline
+![The private default route points to an internet gateway instead of the recorded NAT gateway.](16-private-nat-route-drift.png)
 
-`18-sprint3c1-ecs-fargate-clean-baseline.png`
-![18-sprint3c1-ecs-fargate-clean-baseline](18-sprint3c1-ecs-fargate-clean-baseline.png)
+### 17 - Application infrastructure clean after remediation
 
-### 19 - CloudWatch Log Retention Drift
+![The application scan reports no drift after the original settings are restored.](17-application-clean-after-remediation.png)
 
-`19-sprint3c1-cloudwatch-log-retention-drift.png` - retention changed from seven days to one day and detected as moderate drift.
+## ECS, Lambda and EKS tests
 
-![19-sprint3c1-cloudwatch-log-retention-drift](19-sprint3c1-cloudwatch-log-retention-drift.png)
+The validation lab includes an optional [Fargate service](../VALIDATION.md#ecs-on-fargate-validation). The tests for [ECS on EC2](../VALIDATION.md#ecs-on-ec2-validation), [Lambda](../VALIDATION.md#lambda-serverless-validation) and [EKS](../VALIDATION.md#eks-managed-node-group-validation) used separate projects.
 
-### 20 - ECS Service Desired-Count Drift
+### 18 - ECS Fargate clean baseline
 
-`20-sprint3c1-ecs-service-desired-count-drift.png` - Fargate service scaled from one task to zero and detected with high availability impact.
+![The Fargate service matches Terraform state before testing.](18-ecs-fargate-clean-baseline.png)
 
-![20-sprint3c1-ecs-service-desired-count-drift](20-sprint3c1-ecs-service-desired-count-drift.png)
+### 19 - CloudWatch log retention drift
 
-### 21 - ECS Fargate Clean After Remediation
+The earlier test shortened retention. The [current test](../VALIDATION.md#test-11-find-a-cloudwatch-log-retention-change) increases retention from seven to 14 days. Expect a minor finding for that change.
 
-`21-sprint3c1-ecs-fargate-clean-after-remediation.png`
-![21-sprint3c1-ecs-fargate-clean-after-remediation](21-sprint3c1-ecs-fargate-clean-after-remediation.png)
+![An earlier test reduced CloudWatch log retention from seven days to one and produced a moderate finding.](19-cloudwatch-log-retention-drift.png)
 
-### 22 - ECS on EC2 Clean Baseline
+### 20 - ECS service desired-count drift
 
-`22-sprint3c1-ecs-ec2-clean-baseline.png`
-![22-sprint3c1-ecs-ec2-clean-baseline](22-sprint3c1-ecs-ec2-clean-baseline.png)
+![The Fargate service has zero desired tasks instead of one. The finding shows high availability impact.](20-ecs-service-desired-count-drift.png)
 
-### 23 - ECS Capacity-Provider Drift
+### 21 - ECS Fargate clean after remediation
 
-`23-sprint3c1-ecs-ec2-capacity-provider-drift.png` - target capacity changed from 100 to 90 and detected as moderate drift.
+![The Fargate scan reports no drift after the service and log settings are restored.](21-ecs-fargate-clean-after-remediation.png)
 
-![23-sprint3c1-ecs-ec2-capacity-provider-drift](23-sprint3c1-ecs-ec2-capacity-provider-drift.png)
+### 22 - ECS on EC2 clean baseline
 
-### 24 - ECS on EC2 Clean After Remediation
+![The ECS service on EC2 matches Terraform state before testing.](22-ecs-ec2-clean-baseline.png)
 
-`24-sprint3c1-ecs-ec2-clean-after-remediation.png`
-![24-sprint3c1-ecs-ec2-clean-after-remediation](24-sprint3c1-ecs-ec2-clean-after-remediation.png)
+### 23 - ECS capacity-provider drift
 
-### 25 - Lambda Clean Baseline
+![The capacity provider target changed from 100 to 90. DriftCTL reports moderate drift.](23-ecs-ec2-capacity-provider-drift.png)
 
-`25-sprint3c2-lambda-clean-baseline.png`
-![25-sprint3c2-lambda-clean-baseline](25-sprint3c2-lambda-clean-baseline.png)
+### 24 - ECS on EC2 clean after remediation
 
-### 26 - Lambda Memory Drift
+![The ECS scan on EC2 reports no drift after the target returns to its original value.](24-ecs-ec2-clean-after-remediation.png)
 
-`26-sprint3c2-lambda-memory-drift.png` - memory changed from 128 MB to 256 MB and detected as moderate drift.
+### 25 - Lambda clean baseline
 
-![26-sprint3c2-lambda-memory-drift](26-sprint3c2-lambda-memory-drift.png)
+![The Lambda function matches Terraform state before testing.](25-lambda-clean-baseline.png)
 
-### 27 - Lambda Clean After Remediation
+### 26 - Lambda memory drift
 
-`27-sprint3c2-lambda-clean-after-remediation.png`
-![27-sprint3c2-lambda-clean-after-remediation](27-sprint3c2-lambda-clean-after-remediation.png)
+![Increasing the Lambda memory setting from 128 MB to 256 MB produces a moderate finding.](26-lambda-memory-drift.png)
 
-### 28 - EKS Clean Baseline
+### 27 - Lambda clean after remediation
 
-`28-sprint3c3-eks-clean-baseline.png`
-![28-sprint3c3-eks-clean-baseline](28-sprint3c3-eks-clean-baseline.png)
+![The scan reports no drift after the original Lambda memory setting is restored.](27-lambda-clean-after-remediation.png)
 
-### 29 - EKS Managed Node-Group Label Drift
+### 28 - EKS clean baseline
 
-`29-sprint3c3-eks-node-group-label-drift.png` - a managed node-group label difference detected as moderate drift.
+![The EKS scan reports no drift before the test.](28-eks-clean-baseline.png)
 
-![29-sprint3c3-eks-node-group-label-drift](29-sprint3c3-eks-node-group-label-drift.png)
+### 29 - EKS managed node-group label drift
 
-### 30 - EKS Clean After Remediation
+![A label change on an EKS managed node group produces a moderate finding.](29-eks-node-group-label-drift.png)
 
-`30-sprint3c3-eks-clean-after-remediation.png`
-![30-sprint3c3-eks-clean-after-remediation](30-sprint3c3-eks-clean-after-remediation.png)
+### 30 - EKS clean after remediation
 
-## Sprint 4A.2 - GitHub Actions and Slack
+![The EKS scan reports no drift after the original labels are restored.](30-eks-clean-after-remediation.png)
 
-The [GitHub Actions walkthrough](../GITHUB_ACTIONS.md#6-compare-your-results-with-the-screenshots) uses sample inventories and a real Slack channel.
+## Sample scans and Slack alerts
 
-### 31 - Clean Scan Confirmation in Slack
+The [sample workflow](../GITHUB_ACTIONS.md#1-run-a-dry-scan-with-github-actions) uses sample files. When you enable delivery, it sends test messages to a real Slack channel. It needs no AWS credentials.
 
-`31-sprint4a2-slack-clean-confirmation.png`
-![Slack confirms one expected resource, one live resource and zero findings.](31-sprint4a2-slack-clean-confirmation.png)
+### 31 - Clean scan confirmation in Slack
 
-### 32 - Minor and Moderate Drift in Slack
+![Slack confirms one expected resource, one live resource and zero findings.](31-slack-clean-confirmation.png)
 
-`32-sprint4a2-slack-minor-moderate-drift.png`
-![Slack shows a minor ownership change and a moderate inbound rule change.](32-sprint4a2-slack-minor-moderate-drift.png)
+### 32 - Minor and moderate drift in Slack
 
-### 33 - Severe and Critical Drift in Slack
+![Slack shows a minor ownership change and a moderate inbound rule change.](32-slack-minor-moderate-drift.png)
 
-`33-sprint4a2-slack-severe-critical-drift.png`
-![Slack shows a missing security group and public SSH access in two separate scans.](33-sprint4a2-slack-severe-critical-drift.png)
+### 33 - Severe and critical drift in Slack
 
-### 34 - Critical Drift Report and Remediation Plan
+![Slack shows a missing security group and public SSH access in two separate scans.](33-slack-severe-critical-drift.png)
 
-`34-sprint4a2-critical-drift-report.png`
-![The critical report shows port 22 open to any IPv4 address and lists the steps for review.](34-sprint4a2-critical-drift-report.png)
+### 34 - Critical drift report and remediation plan
 
-### 35 - Mixed Severity Drift in One Slack Alert
+![The critical report shows port 22 open to any IPv4 address and lists the steps for review.](34-critical-drift-report.png)
 
-`35-sprint4a2-slack-mixed-severity-drift.png`
-![One Slack message lists critical, moderate and minor drift in order of severity.](35-sprint4a2-slack-mixed-severity-drift.png)
+### 35 - Mixed severity drift in one Slack alert
 
-### 36 - Intentional Scan Failure in Slack
+![One Slack message lists critical, moderate and minor drift in order of severity.](35-slack-mixed-severity-drift.png)
 
-`36-sprint4a2-slack-scan-failure.png`
-![Slack reports the intentional scan failure and links to the workflow run.](36-sprint4a2-slack-scan-failure.png)
+### 36 - Intentional scan failure in Slack
 
-## Sprint 4A.3 - AWS Permissions and Remote Terraform State
+![Slack reports the intentional scan failure and links to the workflow run.](36-slack-scan-failure.png)
+
+## AWS permissions and Terraform state in S3
 
 These screenshots show the [local setup for live monitoring](../GITHUB_ACTIONS.md#step-2-configure-aws-permissions). They cover IAM permissions, bucket access, the lab network and its state in S3.
 
@@ -228,156 +209,119 @@ These screenshots show the [local setup for live monitoring](../GITHUB_ACTIONS.m
 > The screenshots show the lab account ID, IAM user ID, bucket name, resource IDs and local Windows paths.
 > Use your own values when you follow the steps.
 
-### 37 - IAM Policy Attachment
+### 37 - IAM policy attachment
 
-`37-sprint4a3-iam-policy-attached.png`
-![IAM reports one policy added and shows three policies attached directly to the lab user.](37-sprint4a3-iam-policy-attached.png)
+![IAM reports one policy added and shows three policies attached directly to the lab user.](37-iam-policy-attached.png)
 
-### 38 - Terraform S3 Backend Configuration
+### 38 - Terraform S3 backend configuration
 
-`38-sprint4a3-terraform-s3-backend.png`
-![PowerShell displays the development state key, Ireland region, encryption and lock settings in backend.tf.](38-sprint4a3-terraform-s3-backend.png)
+![PowerShell displays the development state key, Ireland Region, encryption and lock settings in backend.tf.](38-terraform-s3-backend.png)
 
-### 39 - AWS Identity and Empty Bucket
+### 39 - AWS identity and empty bucket
 
-`39-sprint4a3-s3-bucket-access.png`
-![PowerShell shows the lab user and a count of zero objects in the new S3 bucket.](39-sprint4a3-s3-bucket-access.png)
+![PowerShell shows the lab user and a count of zero objects in the new S3 bucket.](39-s3-bucket-access.png)
 
-### 40 - Terraform S3 Initialization and First Plan
-
-`40-sprint4a3-terraform-s3-initialization.png`
+### 40 - Terraform S3 initialization and first plan
 
 The [backend test](../GITHUB_ACTIONS.md#test-the-connection) ran before the lab contained any resource definitions.
 
-![Terraform connects to S3, shows the default workspace, validates the configuration and reports no changes.](40-sprint4a3-terraform-s3-initialization.png)
+![Terraform connects to S3, shows the default workspace, validates the configuration and reports no changes.](40-terraform-s3-initialization.png)
 
-### 41 - Terraform Plan for the Lab Network
+### 41 - Terraform plan for the lab network
 
-`41-sprint4a3-terraform-network-plan.png`
+![Terraform plans two additions, no changes and no deletions, then saves the plan.](41-terraform-network-plan.png)
 
-![Terraform plans two additions, no changes and no deletions, then saves the plan.](41-sprint4a3-terraform-network-plan.png)
+### 42 - Lab resources and remote state
 
-### 42 - Lab Resources and Remote State
+![Terraform creates the VPC and security group. S3 lists development/terraform.tfstate and the next plan reports no changes.](42-terraform-s3-state-baseline.png)
 
-`42-sprint4a3-terraform-s3-state-baseline.png`
+## GitHub authentication with AWS
 
-![Terraform creates the VPC and security group. S3 lists development/terraform.tfstate and the next plan reports no changes.](42-sprint4a3-terraform-s3-state-baseline.png)
+The first [OpenID Connect (OIDC) test](../GITHUB_ACTIONS.md#step-3-configure-github-authentication-with-aws) used a temporary branch. Use your default branch in the workflow, GitHub environment and AWS trust policy.
 
-## Sprint 4A.3 - GitHub OIDC Authentication
+### 43 - GitHub environment branch rule
 
-These screenshots show our first [GitHub and AWS access test](../GITHUB_ACTIONS.md#step-3-configure-github-authentication-with-aws). We used a temporary branch. For the live workflow, use your default branch in both GitHub and the AWS trust policy.
+![GitHub limits aws-drift-lab to one branch and allows no tags.](43-github-environment-branch.png)
 
-### 43 - GitHub Environment Branch Rule
+### 44 - GitHub OpenID Connect provider
 
-`43-sprint4a3-github-environment-branch.png`
+![The IAM form shows the GitHub provider URL and sts.amazonaws.com as the audience.](44-aws-oidc-provider.png)
 
-![GitHub limits aws-drift-lab to one branch and allows no tags.](43-sprint4a3-github-environment-branch.png)
+### 45 - Read permissions for the lab
 
-### 44 - GitHub OpenID Connect Provider
+![The IAM policy summary shows limited EC2 access in Ireland and read access to the S3 state file.](45-aws-oidc-permissions.png)
 
-`44-sprint4a3-aws-oidc-provider.png`
+### 46 - Trust policy for the GitHub Actions role
 
-![The IAM form shows the GitHub provider URL and sts.amazonaws.com as the audience.](44-sprint4a3-aws-oidc-provider.png)
+![The Trust relationships tab shows the GitHub repository, environment, branch and audience for the role.](46-aws-oidc-trust.png)
 
-### 45 - Read Permissions for the Lab
+### 47 - GitHub environment variables
 
-`45-sprint4a3-aws-oidc-permissions.png`
+![GitHub lists AWS_ROLE_ARN and TF_STATE_BUCKET under Environment variables and shows no environment secrets.](47-github-environment-variables.png)
 
-![The IAM policy summary shows limited EC2 access in Ireland and read access to the S3 state file.](45-sprint4a3-aws-oidc-permissions.png)
+## Live AWS lab scans
 
-### 46 - Trust Policy for the GitHub Actions Role
+The first lab scans used a temporary branch. To repeat the test, [start a manual scan](../GITHUB_ACTIONS.md#start-a-manual-scan) on the default branch. Compare the counts in the report and the run summary.
 
-`46-sprint4a3-aws-oidc-trust.png`
-
-![The Trust relationships tab shows the GitHub repository, environment, branch and audience for the role.](46-sprint4a3-aws-oidc-trust.png)
-
-### 47 - GitHub Environment Variables
-
-`47-sprint4a3-github-environment-variables.png`
-
-![GitHub lists AWS_ROLE_ARN and TF_STATE_BUCKET under Environment variables and shows no environment secrets.](47-sprint4a3-github-environment-variables.png)
-
-## Sprint 4A.3 - Live AWS Lab Scan
-
-Screenshots 48 to 56 show the lab scans and Slack tests. [Screenshot 57](#57---scheduled-aws-scan-in-slack) shows three scheduled results in Slack.
-
-### 48 - Clean AWS Lab Report
-
-`48-sprint4a3-live-aws-clean-report.png`
+### 48 - Clean AWS lab report
 
 The [live scan](https://github.com/heyohjayy/DriftCTL/actions/runs/51568434744) compared the lab VPC and security group in Ireland with their Terraform state in S3. See [how to read the result](../GITHUB_ACTIONS.md#step-5-read-the-scan-result).
 
-![DriftCTL report showing two expected resources, two live resources and no drift.](48-sprint4a3-live-aws-clean-report.png)
+![DriftCTL report showing two expected resources, two live resources and no drift.](48-live-aws-clean-report.png)
 
-### 49 - Clean AWS Lab Scan in GitHub Actions
+### 49 - Clean AWS lab scan in GitHub Actions
 
-`49-sprint4a3-live-aws-clean-summary.png`
+The [GitHub Actions summary](https://github.com/heyohjayy/DriftCTL/actions/runs/51568434744) shows the same counts as the report in screenshot 48. See [how to run the scan again](../GITHUB_ACTIONS.md#start-a-manual-scan).
 
-The [GitHub Actions summary](https://github.com/heyohjayy/DriftCTL/actions/runs/51568434744) shows the same counts as the report in screenshot 48. See [how to run the scan again](../GITHUB_ACTIONS.md#run-the-scan-again-in-the-driftctl-lab).
+![GitHub Actions shows a clean live AWS lab scan in Ireland with two expected resources, two live resources, zero findings and one artifact.](49-live-aws-clean-summary.png)
 
-![GitHub Actions shows a clean live AWS lab scan in Ireland with two expected resources, two live resources, zero findings and one artifact.](49-sprint4a3-live-aws-clean-summary.png)
-
-### 50 - Live AWS Tag Drift
-
-`50-sprint4a3-live-aws-tag-drift.png`
+### 50 - Live AWS tag drift
 
 The [temporary tag change](../GITHUB_ACTIONS.md#change-the-tag-and-look-for-one-finding) produced one finding. The job succeeded and kept the detailed finding private.
 
-![GitHub Actions attempt 2 reports two expected resources, two live resources, one finding and no public artifact.](50-sprint4a3-live-aws-tag-drift.png)
+![GitHub Actions attempt 2 reports two expected resources, two live resources, one finding and no public artifact.](50-live-aws-tag-drift.png)
 
-### 51 - Clean AWS Scan After Tag Restoration
-
-`51-sprint4a3-live-aws-clean-after-restore.png`
+### 51 - Clean AWS scan after tag restoration
 
 After we [restored the original tag](../GITHUB_ACTIONS.md#restore-the-tag-and-remove-temporary-access), DriftCTL reported zero findings and published the clean report and audit log.
 
-![GitHub Actions attempt 3 reports two expected resources, two live resources, zero findings and one artifact.](51-sprint4a3-live-aws-clean-after-restore.png)
+![GitHub Actions attempt 3 reports two expected resources, two live resources, zero findings and one artifact.](51-live-aws-clean-after-restore.png)
 
-## Sprint 4A.3 - Live AWS Notifications in Slack
+## Live AWS notifications in Slack
 
-### 52 - Successful Scan and Slack Delivery
+Screenshots 52 to 56 show manual tests. [Screenshot 57](#57---scheduled-aws-scan-in-slack) shows three scheduled results. The schedule is now off.
 
-`52-sprint4a3-live-aws-slack-workflow.jpg`
+### 52 - Successful scan and Slack delivery
 
 In [this GitHub Actions run](https://github.com/heyohjayy/DriftCTL/actions/runs/51577794885), the `scan` job compared the lab resources with Terraform state. The `notify` job sent the result to Slack. See [how to confirm delivery](../GITHUB_ACTIONS.md#7c-confirm-delivery).
 
-![GitHub Actions shows that scan and notify succeeded and that the run produced one artifact.](52-sprint4a3-live-aws-slack-workflow.jpg)
+![GitHub Actions shows that scan and notify succeeded and that the run produced one artifact.](52-live-aws-slack-workflow.jpg)
 
-### 53 - Clean AWS Lab Result in Slack
+### 53 - Clean AWS lab result in Slack
 
-`53-sprint4a3-live-aws-slack-clean.jpg`
+This earlier message in `#drift-alerts` shows two expected resources, two live resources and zero findings in Ireland. The **View workflow run** link opens the run in screenshot 52. Newer messages include the run number, as shown in screenshot 57.
 
-The message in `#drift-alerts` shows two expected resources, two live resources and zero findings in Ireland. The **View workflow run** link opens the run in screenshot 52.
+![The clean Slack notification includes links to the report, audit log and GitHub run.](53-live-aws-slack-clean.jpg)
 
-![The clean Slack notification includes links to the report, audit log and GitHub run.](53-sprint4a3-live-aws-slack-clean.jpg)
-
-### 54 - Live AWS Drift Alert in Slack
-
-`54-sprint4a3-live-aws-slack-drift.png`
+### 54 - Live AWS drift alert in Slack
 
 The lower message in `#drift-alerts` shows one finding after we changed the security group's `Name` tag. The earlier clean message shows zero findings. See [how to test a live drift alert](../GITHUB_ACTIONS.md#test-a-live-drift-alert-optional).
 
-![Slack shows the earlier clean result above the drift alert with one finding.](54-sprint4a3-live-aws-slack-drift.png)
+![Slack shows the earlier clean result above the drift alert with one finding.](54-live-aws-slack-drift.png)
 
-### 55 - GitHub Actions Run for the Drift Alert
-
-`55-sprint4a3-live-aws-drift-workflow.png`
+### 55 - GitHub Actions run for the drift alert
 
 The **View workflow run** link in screenshot 54 opens [the drift run](https://github.com/heyohjayy/DriftCTL/actions/runs/51593665988). The scan found one change and Slack accepted the alert. GitHub kept the details private and published no artifact.
 
-![Both scan and notify succeeded. The summary lists two expected resources, two live resources and one finding.](55-sprint4a3-live-aws-drift-workflow.png)
+![Both scan and notify succeeded. The summary lists two expected resources, two live resources and one finding.](55-live-aws-drift-workflow.png)
 
-### 56 - Clean AWS Scan After the Slack Test
-
-`56-sprint4a3-live-aws-clean-after-slack-test.png`
+### 56 - Clean AWS scan after the Slack test
 
 After we [restored the original tag](../GITHUB_ACTIONS.md#restore-the-lab-after-the-slack-test), the [recovery run](https://github.com/heyohjayy/DriftCTL/actions/runs/51593934811) reported zero findings. We turned Slack off for this run, so GitHub skipped `notify`.
 
-![The clean scan shows zero findings and one artifact with the report and audit log.](56-sprint4a3-live-aws-clean-after-slack-test.png)
+![The clean scan shows zero findings and one artifact with the report and audit log.](56-live-aws-clean-after-slack-test.png)
 
-### 57 - Scheduled AWS Scan in Slack
-
-`57-sprint4a3-scheduled-aws-scan-slack.png`
+### 57 - Scheduled AWS scan in Slack
 
 The three messages in `#drift-alerts` came from scheduled scans of the lab in Ireland (`eu-west-1`). The times below are West Africa Time (WAT).
 
@@ -387,6 +331,6 @@ The three messages in `#drift-alerts` came from scheduled scans of the lab in Ir
 | December 27, 2026 | [#16](https://github.com/heyohjayy/DriftCTL/actions/runs/52065216896) | 06:52 |
 | December 27, 2026 | [#17](https://github.com/heyohjayy/DriftCTL/actions/runs/52115493862) | 14:27 |
 
-![Slack shows runs #15, #16 and #17. Each message lists two expected resources, two live resources and zero findings.](57-sprint4a3-scheduled-aws-scan-slack.png)
+![Slack shows runs #15, #16 and #17. Each message lists two expected resources, two live resources and zero findings.](57-scheduled-aws-scan-slack.png)
 
-See the [Sprint 4A.3 validation record](../VALIDATION.md#sprint-4a3---scheduled-aws-scan-and-slack-delivery) for the delivery log. Follow [step 8c](../GITHUB_ACTIONS.md#8c-verify-the-first-scheduled-scan) to match a Slack message to a scheduled run.
+The [delivery log](../VALIDATION.md#scheduled-aws-scans-and-slack-delivery) gives the exact times. Follow [step 8c](../GITHUB_ACTIONS.md#8c-verify-the-first-scheduled-scan) to match a Slack message to a scheduled run.

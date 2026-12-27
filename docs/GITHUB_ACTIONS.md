@@ -1,24 +1,24 @@
 # Run DriftCTL with GitHub Actions
 
-Try DriftCTL without AWS in section 1. For a live scan of the two Terraform resources in the Ireland lab, start with section 2.
+Use [section 1](#1-run-a-dry-scan-with-github-actions) for a sample scan without AWS. Use [section 2](#2-scan-the-live-aws-lab) for the live AWS lab in Ireland. Both schedules are off by default.
 
 | Goal | Where to start |
 | --- | --- |
 | Try a scan and see a Slack alert without AWS | [Run a dry scan with sample data](#1-run-a-dry-scan-with-github-actions) |
 | Scan the live AWS lab in Ireland | [Set up the lab](#2-scan-the-live-aws-lab) or [run the scan again](#step-4-run-the-live-aws-lab-scan). |
 | Send a live AWS result to Slack | [Connect the lab to Slack](#step-7-send-a-live-aws-result-to-slack) after the first successful scan. Then [test a drift alert](#test-a-live-drift-alert-optional). |
-| Monitor the AWS lab every six hours | [Set up live monitoring](#step-8-monitor-the-aws-lab-every-six-hours). Slack reports each scheduled result, including clean scans. |
+| Monitor the AWS lab every six hours | [Set up live monitoring](#step-8-monitor-the-aws-lab-every-six-hours). When enabled, the current workflow sends a Slack message for each scheduled result. |
 | Find out why a run failed or a message did not arrive | [Troubleshooting](#3-troubleshooting) |
 
 ## 1. Run a dry scan with GitHub Actions
 
-A dry scan uses sample files for both Terraform and AWS. It never reads your infrastructure. Start the scan in your browser and download the report and audit log from GitHub. You can also send a test message to Slack.
+A dry scan compares sample files for Terraform and AWS. It never reads your infrastructure. Start a run in GitHub and download the report and audit log. Slack delivery is optional.
 
 ### What the scan compares
 
 DriftCTL compares [expected.json](../tests/fixtures/monitor/expected.json), a sample of Terraform state, with a file that represents AWS. For example, [clean.json](../tests/fixtures/monitor/clean.json) matches the expected state. [critical.json](../tests/fixtures/monitor/critical.json) simulates public SSH access. [mixed.json](../tests/fixtures/monitor/mixed.json) contains three differences.
 
-Choose one scenario. You do not need to copy the JSON files or run every scenario. The [sample results](#step-5-compare-your-results-with-the-screenshots) show what to expect.
+Choose one scenario. The six valid samples each use one expected resource. The [sample results](#step-5-compare-your-results-with-the-screenshots) show what to expect. The [local offline example](USAGE.md#6-choose-your-first-scan) uses a different pair of files and produces seven findings.
 
 ### What you need for a dry scan
 
@@ -93,7 +93,7 @@ Select **Download verified reports and audit logs** in the summary. Extract the 
 | File | What to look for |
 | --- | --- |
 | `clean/report.md` | Find `No drift detected.` and the scan ID. |
-| `clean/events.jsonl` | Match the first `scan_id` to the ID in the report. Each line records one event. |
+| `clean/events.jsonl` | Find the `scan` event. Match its `scan_id` to the ID in the report. Each line records one event. |
 
 To preview drift without Slack, repeat the run with `mixed`. Look for three findings in the GitHub summary.
 
@@ -194,7 +194,7 @@ Only the delivery job uses this secret. If **Environments** is missing, ask an a
 
 Look for one message with `Test` and `CRITICAL DRIFT DETECTED` in the heading. DriftCTL lists all three findings in order of severity.
 
-![One Slack message lists critical, moderate and minor drift in order of severity.](screenshots/35-sprint4a2-slack-mixed-severity-drift.png)
+![One Slack message lists critical, moderate and minor drift in order of severity.](screenshots/35-slack-mixed-severity-drift.png)
 
 Select **Download report and audit log** in Slack. Extract the ZIP and match these IDs to `mixed/report.md`.
 
@@ -220,7 +220,7 @@ Choose any scenario below. To send another notification, repeat [step 4](#step-4
 | `mixed` | Public SSH, an extra group, and a changed tag | One critical alert with all three findings |
 | `failure` (manual only) | Invalid inventory file | Scan failed, investigation required |
 
-Each drift alert shows the resource, change, expected and current values, and recommended action.
+Each sample drift alert shows the resource, change, expected and current values, and recommended action. [Live AWS alerts](#7c-confirm-delivery) show counts and a run link. They omit resource details.
 The engineer decides what to change. DriftCTL never applies the recommendation.
 
 <details>
@@ -228,7 +228,7 @@ The engineer decides what to change. DriftCTL never applies the recommendation.
 
 Choose `clean`, select both Slack boxes and start the run. Open your channel and look for one expected resource, one live resource and zero findings.
 
-![Slack confirms one expected resource, one live resource and zero findings.](screenshots/31-sprint4a2-slack-clean-confirmation.png)
+![Slack confirms one expected resource, one live resource and zero findings.](screenshots/31-slack-clean-confirmation.png)
 
 </details>
 
@@ -238,7 +238,7 @@ Choose `clean`, select both Slack boxes and start the run. Open your channel and
 Run `minor` with Slack delivery on. Look for the change to the Owner tag from `platform` to `operations`.
 Run `moderate` next. Look for the rule that allows TCP port 443 from `10.0.0.0/8`.
 
-![Slack shows a minor ownership change and a moderate inbound rule change.](screenshots/32-sprint4a2-slack-minor-moderate-drift.png)
+![Slack shows a minor ownership change and a moderate inbound rule change.](screenshots/32-slack-minor-moderate-drift.png)
 
 </details>
 
@@ -248,7 +248,7 @@ Run `moderate` next. Look for the rule that allows TCP port 443 from `10.0.0.0/8
 Run `severe` with Slack delivery on. Look for the missing security group.
 Run `critical` next. Look for SSH access from any IPv4 address on port 22.
 
-![Slack shows a missing security group and public SSH access in two separate scans.](screenshots/33-sprint4a2-slack-severe-critical-drift.png)
+![Slack shows a missing security group and public SSH access in two separate scans.](screenshots/33-slack-severe-critical-drift.png)
 
 </details>
 
@@ -262,9 +262,9 @@ Run `critical` next. Look for SSH access from any IPv4 address on port 22.
 
 Look for one critical finding under **Networking** and a **Remediation Plan** below it.
 
-![The critical report shows port 22 open to any IPv4 address and lists the steps for review.](screenshots/34-sprint4a2-critical-drift-report.png)
+![The critical report shows port 22 open to any IPv4 address and lists the steps for review.](screenshots/34-critical-drift-report.png)
 
-Open `critical/events.jsonl`. Match the first `scan_id` to the scan ID at the top of the report.
+Open `critical/events.jsonl`. Match `scan_id` in the `scan` event to the scan ID at the top of the report.
 
 GitHub stores the ZIP as a downloadable file called an artifact. The workflow requests seven days of storage. It compares the downloaded files with the originals before it adds the link to the summary.
 
@@ -274,7 +274,7 @@ Choose `failure` in [step 4](#step-4-send-test-notifications) and run the test w
 
 Look for a red `monitor` job and a green `notify` job. In Slack, look for `SCAN FAILED` and a link to the run.
 
-![Slack reports the intentional scan failure and links to the workflow run.](screenshots/36-sprint4a2-slack-scan-failure.png)
+![Slack reports the intentional scan failure and links to the workflow run.](screenshots/36-slack-scan-failure.png)
 
 Select **View workflow run** in Slack to inspect the error. This test produces no report or audit log.
 
@@ -283,7 +283,7 @@ Select **View workflow run** in Slack to inspect the error. This test produces n
 ### Optional. Schedule the sample scan every six hours
 
 > [!NOTE]
-> The schedule is off by default. It repeats the same clean test four times a day and uses GitHub Actions minutes.
+> The sample schedule is off by default. When enabled, it requests the same clean sample four times a day and uses GitHub Actions minutes.
 > It cannot tell you whether your AWS environment changed.
 
 1. Open the workflow file you added in step 1. Select the pencil icon to edit it.
@@ -333,16 +333,19 @@ In the DriftCTL repository, use [Drift monitor (offline)](../.github/workflows/d
 ## 2. Scan the live AWS lab
 
 > [!IMPORTANT]
-> The live scan covers one Terraform-managed VPC and one security group in Ireland. Start it manually. The [six-hour schedule](#step-8-monitor-the-aws-lab-every-six-hours) is off by default. Both manual Slack options start unchecked.
+> The live workflow compares one Terraform-managed VPC and one security group in Ireland (`eu-west-1`). It cannot scan an arbitrary state file or find extra AWS resources. To scan your own project, use [option C in the usage guide](USAGE.md#6-choose-your-first-scan).
+> Start the lab manually. The [six-hour schedule](#step-8-monitor-the-aws-lab-every-six-hours) is off by default. Leave both Slack boxes clear for the first scan.
 > The sample schedule in section 1 only repeats the clean sample. It cannot start a live AWS scan.
 
 ### How live monitoring works
 
 GitHub reads the lab state from S3. It asks AWS for the current settings of both resources. DriftCTL compares the results and writes a report and an audit log. The lab workflow can run while your computer is off.
 
-If you already tested the lab on a feature branch, [move access to the default branch](#move-an-existing-lab-to-the-default-branch). Reuse your bucket, role and Slack webhook.
+The [Linux walkthrough](LINUX_USAGE.md) uses the same network example with local state. This workflow reads a dedicated S3 state file. Keep the two labs in separate directories and use separate state files.
 
-You can skip the dry scan. To [scan your AWS resources from your computer](USAGE.md#6-choose-your-first-scan) today, follow option C in the usage guide.
+If you already tested the GitHub Actions lab on a feature branch, [move access to the default branch](#move-an-existing-lab-to-the-default-branch). Reuse your bucket, role and Slack webhook.
+
+You can skip the dry scan. Use a separate test account and keep the state file private. Budget for [S3 storage and requests](https://aws.amazon.com/s3/pricing/) and your GitHub Actions usage.
 
 ### Why live scans need access to Terraform state
 
@@ -370,13 +373,46 @@ Keep the bucket private. [State can contain passwords and other sensitive values
 | --- | --- |
 | Terraform directory and workspace | Use a dedicated directory for the lab. Keep Terraform in its default workspace. |
 | Remote state | Use the lab S3 bucket from step 1. Keep the state file private. |
-| [Terraform 1.10 or later](https://github.com/hashicorp/terraform/releases/tag/v1.10.0), AWS CLI v2 with `aws login`, and PowerShell | Use these tools for the S3 lab example on Windows. |
-| AWS administrator and lab operator | For a new lab, the administrator creates the bucket and grants access. The operator runs Terraform in the same account. |
-| GitHub repository with Actions enabled and GitHub CLI | A repository administrator sets the branch rule and looks up the repository identity in step 3. |
-| Separate read-only AWS role | The live scan uses this role to read state and AWS resources. |
+| [Terraform 1.10 or later](https://github.com/hashicorp/terraform/releases/tag/v1.10.0), [AWS CLI 2.32.0 or later](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-sign-in.html) and PowerShell | Terraform uses S3 lock files. The IAM user instructions use `aws login`. The GitHub runner uses Terraform `1.14.8` and AWS provider `5.100.0`. |
+| AWS administrator and lab operator | The administrator prepares the operator identity, bucket and permissions. The operator runs Terraform in the same account. |
+| Your own reviewed copy of DriftCTL | Enable Actions. Make sure that your [GitHub plan supports environments and branch restrictions](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments). The live workflow needs the [project files](#3g-prepare-the-workflow-files). |
+| [GitHub CLI](https://cli.github.com/) and repository access | A repository administrator sets up the environments and reads the repository identity. You need write access to start manual runs. |
+| Separate read-only AWS role | The live scan uses the [lab role](#3c-create-the-read-only-policy) to read state and AWS resources. The local [inventory policy](../infra/iam/driftctl-read-only-policy.json) cannot read the S3 state object. |
 | Trusted default branch | This guide uses `main`. Use the same branch in the workflow, GitHub environments and AWS trust policy. |
 | Slack channel and webhook | Optional for manual scans. [Test Slack](#step-7-send-a-live-aws-result-to-slack) before you turn on scheduled alerts. |
 | Lab state | Use the default workspace, the key `development/terraform.tfstate` and the two resources from step 2. |
+
+### Prepare the lab operator
+
+Keep three identities separate. An administrator grants access. The operator creates and removes the lab. The GitHub role in step 3 only reads the lab.
+
+Run these commands in PowerShell to see the installed versions.
+
+```powershell
+aws --version
+terraform version
+gh --version
+```
+
+Compare the versions with the table above. If you need a tool, follow the [installation guide](USAGE.md#3-install-required-tools) or the GitHub CLI link above.
+
+If you already have an approved operator profile, keep it. For [IAM Identity Center](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-sso.html), use the assigned permission set. Follow the profile instructions in step 2 for your sign-in method.
+
+<details>
+<summary>Set up the IAM user shown in the screenshots</summary>
+
+Use this path only if your account supports [IAM user console access](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_users_create.html) and your administrator approves it.
+
+1. As the administrator, open **IAM** → **IAM users**. If `driftctl-lab-admin` already exists, review its access and skip to item 4.
+2. Select **Create user**. Enter `driftctl-lab-admin` and enable **AWS Management Console access**. If prompted, choose the IAM user option.
+3. Set up the console password through your approved process. Select **Next**.
+4. For an existing user, open **Permissions** → **Add permissions**.
+5. Choose **Attach policies directly**. Select `SignInLocalDevelopmentAccess`. Select **Next** and finish with **Create user** or **Add permissions**.
+6. Give the operator the account sign-in URL through an approved channel. Ask them to sign in and set up [multi-factor authentication](https://docs.aws.amazon.com/IAM/latest/UserGuide/best-practices.html).
+
+[SignInLocalDevelopmentAccess](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-sign-in.html) lets the CLI request temporary credentials. The operator still needs both policies in step 2. Do not create access keys or select the root session.
+
+</details>
 
 ### Step 1. Configure remote Terraform state
 
@@ -384,7 +420,7 @@ If you already created this lab and saved its state in S3, skip to [GitHub acces
 
 #### Set up private S3 state for a new lab
 
-Use this example only for a new project with no existing state. The example uses Ireland (`eu-west-1`) and an IAM user named `driftctl-lab-admin`. Before you begin, make sure that the operator has a [working AWS CLI profile](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-sign-in.html) named `driftctl-lab`.
+Use this example only for a new project with no existing state. The example uses Ireland (`eu-west-1`). Keep the bucket, operator and GitHub role in the same AWS account.
 
 1. As the AWS administrator, open [Amazon S3 in Ireland](https://eu-west-1.console.aws.amazon.com/s3/home?region=eu-west-1).
 2. Select **General purpose buckets** → **Create bucket**.
@@ -416,6 +452,152 @@ Leave the bucket empty. Terraform creates the state file when it needs to save s
 > Use your own values when you follow the steps.
 
 #### Give the lab operator access
+
+The operator needs permission to manage the lab network and use the S3 backend. For the GitHub Actions lab, complete both parts below. For the local example in the [usage guide](USAGE.md#prepare-the-example), use only the network policy.
+
+If your administrator manages permissions centrally, ask them to grant equivalent permissions to the operator role. Skip the IAM user attachment steps in that case.
+
+##### 1. Grant the operator access to create and remove the lab network
+
+<details>
+<summary>Show the network policy and attachment steps</summary>
+
+This example grants network reads across Ireland. It allows changes to VPCs and security groups with both lab tags. Other resources with the same two tags can also match. Use a dedicated account and reserve these tags for the lab.
+
+1. As the administrator, open **IAM** → **Policies** → **Create policy** → **JSON**.
+2. Replace the editor contents with the policy below.
+3. Replace every `YOUR_ACCOUNT_ID` with the 12-digit lab account ID.
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ReadNetworkDetailsInIreland",
+      "Effect": "Allow",
+      "Action": [
+        "ec2:DescribeVpcs",
+        "ec2:DescribeVpcAttribute",
+        "ec2:DescribeSecurityGroups",
+        "ec2:DescribeSecurityGroupRules",
+        "ec2:DescribeNetworkAcls",
+        "ec2:DescribeRouteTables",
+        "ec2:DescribeNetworkInterfaces"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "eu-west-1"
+        }
+      }
+    },
+    {
+      "Sid": "CreateTaggedLabVpc",
+      "Effect": "Allow",
+      "Action": [
+        "ec2:CreateVpc"
+      ],
+      "Resource": "arn:aws:ec2:eu-west-1:YOUR_ACCOUNT_ID:vpc/*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestTag/Project": "DriftCTLExample",
+          "aws:RequestTag/Purpose": "read-only-drift-scan-demo"
+        }
+      }
+    },
+    {
+      "Sid": "CreateTaggedLabSecurityGroup",
+      "Effect": "Allow",
+      "Action": [
+        "ec2:CreateSecurityGroup"
+      ],
+      "Resource": "arn:aws:ec2:eu-west-1:YOUR_ACCOUNT_ID:security-group/*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestTag/Project": "DriftCTLExample",
+          "aws:RequestTag/Purpose": "read-only-drift-scan-demo"
+        }
+      }
+    },
+    {
+      "Sid": "UseOnlyLabVpcsForSecurityGroups",
+      "Effect": "Allow",
+      "Action": [
+        "ec2:CreateSecurityGroup"
+      ],
+      "Resource": "arn:aws:ec2:eu-west-1:YOUR_ACCOUNT_ID:vpc/*",
+      "Condition": {
+        "StringEquals": {
+          "aws:ResourceTag/Project": "DriftCTLExample",
+          "aws:ResourceTag/Purpose": "read-only-drift-scan-demo"
+        }
+      }
+    },
+    {
+      "Sid": "TagOnlyDuringCreation",
+      "Effect": "Allow",
+      "Action": [
+        "ec2:CreateTags"
+      ],
+      "Resource": [
+        "arn:aws:ec2:eu-west-1:YOUR_ACCOUNT_ID:vpc/*",
+        "arn:aws:ec2:eu-west-1:YOUR_ACCOUNT_ID:security-group/*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "ec2:CreateAction": [
+            "CreateVpc",
+            "CreateSecurityGroup"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "ManageTaggedLabVpc",
+      "Effect": "Allow",
+      "Action": [
+        "ec2:ModifyVpcAttribute",
+        "ec2:DeleteVpc"
+      ],
+      "Resource": "arn:aws:ec2:eu-west-1:YOUR_ACCOUNT_ID:vpc/*",
+      "Condition": {
+        "StringEquals": {
+          "aws:ResourceTag/Project": "DriftCTLExample",
+          "aws:ResourceTag/Purpose": "read-only-drift-scan-demo"
+        }
+      }
+    },
+    {
+      "Sid": "CloseAndDeleteTaggedLabSecurityGroups",
+      "Effect": "Allow",
+      "Action": [
+        "ec2:RevokeSecurityGroupEgress",
+        "ec2:RevokeSecurityGroupIngress",
+        "ec2:DeleteSecurityGroup"
+      ],
+      "Resource": "arn:aws:ec2:eu-west-1:YOUR_ACCOUNT_ID:security-group/*",
+      "Condition": {
+        "StringEquals": {
+          "aws:ResourceTag/Project": "DriftCTLExample",
+          "aws:ResourceTag/Purpose": "read-only-drift-scan-demo"
+        }
+      }
+    }
+  ]
+}
+```
+
+4. Select **Next**. Name the policy `DriftCTL-Lab-Terraform-Network`.
+5. Review the permissions and select **Create policy**.
+6. Open **IAM users** → **driftctl-lab-admin** → **Permissions** → **Add permissions** → **Add permissions**.
+7. Choose **Attach policies directly** and select `DriftCTL-Lab-Terraform-Network`.
+8. Select **Next** → **Add permissions**. Look for the policy in the user's permissions list.
+
+The [tagging condition](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/supported-iam-actions-tagging.html) allows Terraform to set tags during creation. The optional tag test in step 6 needs separate, temporary access.
+
+</details>
+
+##### 2. Grant the operator access to the state and lock files
 
 This policy allows Terraform to list names in one dedicated bucket and read or write one state file. It allows deletion only for the temporary lock file. Use this policy for the operator only. The GitHub lab scan uses a separate read-only role. See [Terraform S3 permissions](https://developer.hashicorp.com/terraform/language/backend/s3#permissions-required).
 
@@ -459,11 +641,15 @@ This policy allows Terraform to list names in one dedicated bucket and read or w
 
 Look for `1 policy added`. Make sure that `DriftCTL-Lab-Terraform-State` appears under **Permissions policies**. The screenshot shows three policies because the lab user already had two. Your count can differ.
 
-![IAM reports one policy added and shows three policies attached directly to the lab user.](screenshots/37-sprint4a3-iam-policy-attached.png)
+![IAM reports one policy added and shows three policies attached directly to the lab user.](screenshots/37-iam-policy-attached.png)
 
 #### Connect PowerShell to the lab account
 
-Open PowerShell on your computer. Use your lab operator account for the remaining steps. If you need to sign in, run the command below and select `driftctl-lab-admin` in your browser.
+Open a fresh PowerShell window without access keys set in the environment. Replace the example profile names if your organization uses different names.
+
+If you already have an approved operator role, skip to [existing operator profiles](#existing-operator-profiles). For the IAM user path, follow the next two commands first.
+
+For the IAM user, run this command. In your browser, select the card labeled `driftctl-lab-admin`. If you only see `root`, select **New sign-in** and sign in as the IAM user.
 
 ```powershell
 aws login --profile driftctl-lab --region eu-west-1
@@ -471,7 +657,7 @@ aws login --profile driftctl-lab --region eu-west-1
 
 Look for a message that identifies `driftctl-lab-admin`. If the message identifies `root`, stop and [sign in with the lab user](#aws-authentication-errors).
 
-Terraform can [request temporary credentials from the AWS CLI](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-sign-in.html). The `driftctl-lab-tf` profile uses your existing `driftctl-lab` session.
+For this IAM user, [let Terraform request temporary credentials from the AWS CLI](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-sign-in.html). The `driftctl-lab-tf` profile uses the `driftctl-lab` session. Keep the output of `export-credentials` private.
 
 If you already use `driftctl-lab-tf` for another project, choose a different name throughout this guide. Run this command once to create the Terraform profile.
 
@@ -479,7 +665,15 @@ If you already use `driftctl-lab-tf` for another project, choose a different nam
 aws configure set credential_process 'aws configure export-credentials --profile driftctl-lab --format process' --profile driftctl-lab-tf
 ```
 
-Run these lines together in the same PowerShell window to select the profile and display your AWS identity.
+##### Existing operator profiles
+
+If you just configured `driftctl-lab-tf`, skip to [Select the operator profile](#select-the-operator-profile).
+
+For an existing IAM Identity Center profile, run `aws sso login --profile YOUR_OPERATOR_PROFILE` with your assigned profile name. For other profiles, use your approved sign-in method.
+
+##### Select the operator profile
+
+For an existing operator profile, replace `driftctl-lab-tf` with its name. Run the block below in the same PowerShell window.
 
 ```powershell
 $env:AWS_PROFILE = 'driftctl-lab-tf'
@@ -488,7 +682,7 @@ $env:AWS_DEFAULT_REGION = 'eu-west-1'
 aws sts get-caller-identity --query Arn --output text
 ```
 
-Make sure that the AWS identifier (ARN) contains your account ID and ends in `:user/driftctl-lab-admin`. If either value differs, stop. Keep this PowerShell window open for the remaining commands.
+Make sure that the AWS identifier (ARN) contains your account ID and names the approved operator. For the example user, expect `:user/driftctl-lab-admin`. If the account or identity differs, stop. Keep this PowerShell window open for the remaining commands.
 
 #### Configure Terraform in a new directory
 
@@ -534,7 +728,7 @@ Compare the bucket name, account ID and region with your lab. Look for `developm
 
 The screenshot shows how we copied a prepared file. If you created `backend.tf` above, skip the `Copy-Item` command in the screenshot.
 
-![PowerShell displays the development state key, Ireland region, encryption and lock settings in backend.tf.](screenshots/38-sprint4a3-terraform-s3-backend.png)
+![PowerShell displays the development state key, Ireland Region, encryption and lock settings in backend.tf.](screenshots/38-terraform-s3-backend.png)
 
 #### Test the connection
 
@@ -548,7 +742,7 @@ aws s3api list-objects-v2 --bucket YOUR_BUCKET_NAME --no-paginate --query KeyCou
 
 Look for `0` below `list-objects-v2`. If the bucket contains objects, stop and make sure that you selected the correct bucket.
 
-![PowerShell shows the lab user and a count of zero objects in the new S3 bucket.](screenshots/39-sprint4a3-s3-bucket-access.png)
+![PowerShell shows the lab user and a count of zero objects in the new S3 bucket.](screenshots/39-s3-bucket-access.png)
 
 The screenshot also shows the full identity response for both profiles. The earlier command displays only the ARN.
 
@@ -586,7 +780,7 @@ terraform plan -input=false -lock-timeout=30s
 
 Expect `No changes.` The directory contains only `backend.tf`, so Terraform has no resources to create. The state file can still be absent. Do not upload a blank file.
 
-![Terraform connects to S3, shows the default workspace, validates the configuration and reports no changes.](screenshots/40-sprint4a3-terraform-s3-initialization.png)
+![Terraform connects to S3, shows the default workspace, validates the configuration and reports no changes.](screenshots/40-terraform-s3-initialization.png)
 
 #### Lab example: a VPC and a security group
 
@@ -599,7 +793,7 @@ Use a test account for this example. Terraform will create a virtual private clo
 1. Open the [Terraform network example](../examples/live-usage/driftctl-example-security-group.tf) and review its two resource definitions.
 2. In the development directory, create `main.tf` beside `backend.tf`.
 3. Copy the entire example into `main.tf`.
-4. Set the default for `aws_region` to `"eu-west-1"`. In `required_providers`, replace `">= 5.0"` with `"= 5.100.0"` to match the lab runner.
+4. Set the default for `aws_region` to `"eu-west-1"`. In `required_providers`, replace `">= 5.0"` with `"= 5.100.0"` to match the lab runner. Keep the example names, addresses and tags.
 5. Save `main.tf`. Keep `backend.tf` unchanged.
 
 In the same PowerShell window, run this command to install the AWS provider that `main.tf` requires.
@@ -626,7 +820,7 @@ terraform plan -input=false -lock-timeout=30s -out="driftctl-lab.tfplan"
 
 Look for `aws_vpc.driftctl_example` and `aws_security_group.driftctl_example`. The summary must say `Plan: 2 to add, 0 to change, 0 to destroy.` If the plan includes anything else, stop.
 
-![Terraform plans two additions, no changes and no deletions, then saves the plan.](screenshots/41-sprint4a3-terraform-network-plan.png)
+![Terraform plans two additions, no changes and no deletions, then saves the plan.](screenshots/41-terraform-network-plan.png)
 
 ##### Apply the plan and verify the saved state
 
@@ -666,7 +860,7 @@ terraform plan -input=false -lock-timeout=30s
 
 Look for `Refreshing state` beside both resource names. The final message must say `No changes. Your infrastructure matches the configuration.`
 
-![Terraform creates the VPC and security group. S3 lists development/terraform.tfstate and the next plan reports no changes.](screenshots/42-sprint4a3-terraform-s3-state-baseline.png)
+![Terraform creates the VPC and security group. S3 lists development/terraform.tfstate and the next plan reports no changes.](screenshots/42-terraform-s3-state-baseline.png)
 
 This confirms that Terraform can read the lab resources and their saved state. GitHub Actions still needs its own access test.
 
@@ -674,7 +868,7 @@ This confirms that Terraform can read the lab resources and their saved state. G
 
 [OpenID Connect (OIDC)](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws) lets a GitHub Actions job request temporary AWS credentials. You can keep AWS access keys out of GitHub.
 
-These steps cover the S3 lab in Ireland. The screenshots show our test account. Use your own account, bucket, repository and branch. If you use another backend, ask its administrator for read access to the correct state.
+These steps cover the S3 lab in Ireland. The screenshots show our test account. Use your own account, bucket, repository and branch. The workflow cannot read another backend without changes to the code and permissions.
 
 #### 3a. Limit the GitHub environment to one branch
 
@@ -689,7 +883,7 @@ Use the repository's default branch. Limit changes to trusted contributors becau
 
 Make sure that GitHub shows one branch and zero tags. Save the branch name for step 3e. The screenshots in this section show our earlier test branch. Use your default branch instead.
 
-![GitHub limits aws-drift-lab to one branch and allows no tags.](screenshots/43-sprint4a3-github-environment-branch.png)
+![GitHub limits aws-drift-lab to one branch and allows no tags.](screenshots/43-github-environment-branch.png)
 
 #### 3b. Add GitHub as an identity provider in AWS
 
@@ -702,7 +896,7 @@ Make sure that GitHub shows one branch and zero tags. Save the branch name for s
 
 Compare the two fields with the screenshot before you save.
 
-![The IAM form shows the GitHub provider URL and sts.amazonaws.com as the audience.](screenshots/44-sprint4a3-aws-oidc-provider.png)
+![The IAM form shows the GitHub provider URL and sts.amazonaws.com as the audience.](screenshots/44-aws-oidc-provider.png)
 
 Select **Add provider**. Make sure that `token.actions.githubusercontent.com` appears under **Identity providers**.
 
@@ -756,7 +950,7 @@ This policy lets the job read one state file and list VPCs and security groups a
 
 Look for EC2 list access in `eu-west-1` and S3 read access to `development/terraform.tfstate` in your bucket.
 
-![The IAM policy summary shows limited EC2 access in Ireland and read access to the S3 state file.](screenshots/45-sprint4a3-aws-oidc-permissions.png)
+![The IAM policy summary shows limited EC2 access in Ireland and read access to the S3 state file.](screenshots/45-aws-oidc-permissions.png)
 
 #### 3d. Get the repository identity for the trust policy
 
@@ -774,11 +968,21 @@ Replace `OWNER` and `REPOSITORY` with the owner and name of the repository from 
 gh api repos/OWNER/REPOSITORY/actions/oidc/customization/sub
 ```
 
-If `use_default` is `true`, copy the whole `sub_claim_prefix` value without the quotes. Keep `repo:` and any numbers after `@`. If the prefix is missing or `use_default` is `false`, stop. Ask your administrator to adapt the trust policy to your repository.
+If `use_default` is `true` and GitHub returns `sub_claim_prefix`, copy that whole value without the quotes. Keep `repo:` and any numbers after `@`. These numbers identify the owner and repository.
+
+If the prefix is absent, ask the administrator to confirm the [subject format](https://docs.github.com/en/actions/reference/security/oidc#immutable-subject-claims) in your repository's OIDC settings. For a default subject, run this command with the same owner and repository to get the names and numeric IDs.
+
+```powershell
+gh api repos/OWNER/REPOSITORY --jq '{owner: .owner.login, owner_id: .owner.id, repo: .name, repo_id: .id}'
+```
+
+For the immutable format, build `repo:OWNER@OWNER_ID/REPOSITORY@REPO_ID` from those values. For the older name-only format, use `repo:OWNER/REPOSITORY`. Use only the confirmed format. If `use_default` is `false` or you cannot confirm the format, stop. Ask your administrator for the exact subject before creating the role. Never use a wildcard to bypass a mismatch.
 
 #### 3e. Create the role and attach the policy
 
 The [trust policy](https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_iam-condition-keys.html) controls which GitHub jobs can use the role. The policy from step 3c controls what those jobs can read.
+
+The trust policy accepts any job that meets the repository, environment, branch and audience conditions. It does not restrict access to a specific workflow filename. Review changes to workflows and scripts on the trusted branch.
 
 1. In **IAM**, open **Roles** → **Create role** → **Custom trust policy**.
 2. Copy the JSON below into a text editor.
@@ -822,7 +1026,7 @@ The [trust policy](https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_po
 
 Under **Trusted entities**, compare `sub` with your repository and environment. For `main`, look for `refs/heads/main` in `ref`. Make sure that `aud` is `sts.amazonaws.com`. The screenshot shows the branch we used for the first test.
 
-![The Trust relationships tab shows the GitHub repository, environment, branch and audience for the role.](screenshots/46-sprint4a3-aws-oidc-trust.png)
+![The Trust relationships tab shows the GitHub repository, environment, branch and audience for the role.](screenshots/46-aws-oidc-trust.png)
 
 #### 3f. Save the role and bucket in GitHub
 
@@ -838,7 +1042,7 @@ Under **Trusted entities**, compare `sub` with your repository and environment. 
 
 Look for both names under **Environment variables**. Leave **Environment secrets** empty for this lab.
 
-![GitHub lists AWS_ROLE_ARN and TF_STATE_BUCKET under Environment variables and shows no environment secrets.](screenshots/47-sprint4a3-github-environment-variables.png)
+![GitHub lists AWS_ROLE_ARN and TF_STATE_BUCKET under Environment variables and shows no environment secrets.](screenshots/47-github-environment-variables.png)
 
 #### 3g. Prepare the workflow files
 
@@ -892,11 +1096,19 @@ If you used a temporary branch, wait until the reviewed files from step 3g reach
 3. Open the new run and select **verify**.
 4. Look for `OIDC role verified.`, `Nonempty state object found.` and `Lab VPC and security group found.`
 
+The test checks the role, the size of the S3 object and the network names and tags. It never downloads or parses the state. A passing test proves access, but the scan must still read the state and match its resources.
+
 Compare your result with [our first access test](https://github.com/heyohjayy/DriftCTL/actions/runs/51566757549). If a step fails, [review AWS access](#github-cannot-use-the-aws-role) before continuing.
 
 ### Step 4. Run the live AWS lab scan
 
-The scan reads `development/terraform.tfstate` and looks up the two resource IDs in Ireland (`eu-west-1`). A changed tag stays visible. Other resources, including EC2 instances, stay outside this scan.
+The [lab script](../scripts/aws_lab_scan.py) downloads `development/terraform.tfstate` and reads it with `terraform show -json`. Before scanning, it requires all of the following.
+
+- The root module contains exactly two managed resources, `aws_vpc.driftctl_example` and `aws_security_group.driftctl_example`. There are no child modules or extra data sources in the state.
+- Both resources have `Project=DriftCTLExample` in state. The VPC has the `Name` tag `driftctl-example-vpc`.
+- The security group belongs to that VPC and its group name is `driftctl-example-closed-sg`. Both IDs must be valid.
+
+The script queries the two IDs in Ireland. A change to the security group's `Name` tag stays visible because DriftCTL [matches the group by its group name](ARCHITECTURE.md#provider-neutral-data-model). An empty result can indicate a missing resource. An AWS request error stops the scan. The job cannot find extra resources or inspect an existing EC2 instance.
 
 <a name="run-the-scan-again-in-the-driftctl-lab"></a>
 
@@ -910,9 +1122,9 @@ The scan reads `development/terraform.tfstate` and looks up the two resource IDs
 
 If both resources match, look for `Live AWS lab scan: clean` and `Findings: 0`. A green check alone means that the job finished successfully.
 
-Our first scan ran on a test branch. Use the counts below to compare results.
+The screenshot shows a push to an earlier test branch. For your manual run, compare the counts in the summary.
 
-![GitHub Actions shows a clean live AWS lab scan in Ireland with two expected resources, two live resources, zero findings and one artifact.](screenshots/49-sprint4a3-live-aws-clean-summary.png)
+![GitHub Actions shows a clean live AWS lab scan in Ireland with two expected resources, two live resources, zero findings and one artifact.](screenshots/49-live-aws-clean-summary.png)
 
 For each new scan, use **Run workflow**. [Re-run all jobs](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs) uses the original revision and branch. Repeat attempts skip Slack.
 
@@ -926,11 +1138,11 @@ The [first clean run](https://github.com/heyohjayy/DriftCTL/actions/runs/5156843
 | Drift detected | The summary shows the number of findings. A successful job means that the comparison finished. |
 | Failed | Open the failed step. A failed scan cannot establish that the resources match. |
 
-For a clean run, open **Summary** → **Artifacts**. Download `driftctl-aws-lab-<run ID>-<attempt>` within seven days. Extract the ZIP and compare the scan ID in `report.md` with the first event in `events.jsonl`.
+For a clean run, open **Summary** → **Artifacts**. Download `driftctl-aws-lab-<run ID>-<attempt>` within seven days. Extract the ZIP. Match the scan ID in `report.md` to `scan_id` in the `scan` event in `events.jsonl`.
 
 Open `report.md` and look for `No drift detected.` The scan ID changes with each run. The lab uses resource IDs from Terraform state, so `Active tag scope` shows `None`.
 
-![DriftCTL report showing two expected resources, two live resources and no drift.](screenshots/48-sprint4a3-live-aws-clean-report.png)
+![DriftCTL report showing two expected resources, two live resources and no drift.](screenshots/48-live-aws-clean-report.png)
 
 [Readers of a public repository can download its artifacts](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts). The lab publishes only verified clean files. If the scan finds drift, the summary shows counts only. The runner deletes the temporary state, inventory and detailed findings after the scan.
 
@@ -938,7 +1150,47 @@ After a clean scan, you can skip the tag test and [connect Slack](#step-7-send-a
 
 ### Step 6. Test a tag change and restore it
 
-Use this optional test only on the lab security group. Keep the GitHub role read-only. The lab operator needs permission to change the `Name` tag and restore its original value. Permission to tag a group during creation alone does not cover this test.
+Use this optional test only on the lab security group. Keep the GitHub role read-only. The operator needs permission to change the `Name` tag and restore its original value.
+
+<details>
+<summary>Grant temporary permission to change only the Name tag on the lab security group</summary>
+
+1. As the administrator, open **IAM** → **IAM users** → **driftctl-lab-admin** → **Permissions**.
+2. Select **Add permissions** → **Create inline policy** → **JSON**. For a centrally managed role, request equivalent temporary access instead.
+3. Paste the policy below. Replace `YOUR_ACCOUNT_ID` and `YOUR_GROUP_ID` with the account ID and full `sg-` ID from step 2.
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "TestAndRestoreOnlyTheLabGroupNameTag",
+      "Effect": "Allow",
+      "Action": "ec2:CreateTags",
+      "Resource": "arn:aws:ec2:eu-west-1:YOUR_ACCOUNT_ID:security-group/YOUR_GROUP_ID",
+      "Condition": {
+        "StringEquals": {
+          "aws:ResourceTag/Project": "DriftCTLExample",
+          "aws:ResourceTag/Purpose": "read-only-drift-scan-demo",
+          "aws:RequestTag/Name": [
+            "driftctl-tag-test",
+            "driftctl-example-closed-sg"
+          ]
+        },
+        "ForAllValues:StringEquals": {
+          "aws:TagKeys": ["Name"]
+        }
+      }
+    }
+  ]
+}
+```
+
+4. Select **Next**. Name the policy `DriftCTL-Lab-NameTagTest`.
+5. Make sure that the resource names only the lab security group. Select **Create policy**.
+6. Look for the policy on the operator's **Permissions** tab. [Remove it](#remove-the-temporary-iam-policy) after the test, even if the scan fails.
+
+</details>
 
 #### Change the tag and look for one finding
 
@@ -947,11 +1199,11 @@ Use this optional test only on the lab security group. Keep the GitHub role read
 3. Open **Tags** and select **Manage tags**.
 4. Make sure that the `Name` tag is `driftctl-example-closed-sg`. If the value differs, stop and check the group ID.
 5. Change only the `Name` tag to `driftctl-tag-test` and save. Leave the network rules and Terraform files unchanged.
-6. [Run the scan again](#run-the-scan-again-in-the-driftctl-lab) and open **Summary**.
+6. [Run the scan again](#start-a-manual-scan) and open **Summary**.
 
 Look for `drift detected` and one finding. Both resources still exist. GitHub shows **Success** because the scan completed. The job keeps the detailed finding private.
 
-![GitHub Actions attempt 2 reports two expected resources, two live resources, one finding and no public artifact.](screenshots/50-sprint4a3-live-aws-tag-drift.png)
+![GitHub Actions attempt 2 reports two expected resources, two live resources, one finding and no public artifact.](screenshots/50-live-aws-tag-drift.png)
 
 #### Restore the tag and remove temporary access
 
@@ -960,11 +1212,11 @@ Restore the tag even if the scan fails.
 1. Find the security group by the ID you recorded.
 2. Open **Tags** and select **Manage tags**.
 3. Set `Name` back to `driftctl-example-closed-sg` and save.
-4. [Run the scan again](#run-the-scan-again-in-the-driftctl-lab) and open **Summary**.
+4. [Run the scan again](#start-a-manual-scan) and open **Summary**.
 
 Look for `clean`, zero findings and one artifact.
 
-![GitHub Actions attempt 3 reports two expected resources, two live resources, zero findings and one artifact.](screenshots/51-sprint4a3-live-aws-clean-after-restore.png)
+![GitHub Actions attempt 3 reports two expected resources, two live resources, zero findings and one artifact.](screenshots/51-live-aws-clean-after-restore.png)
 
 ##### Remove the temporary IAM policy
 
@@ -973,7 +1225,7 @@ If you added a temporary inline policy for this test, [remove it from the lab us
 1. In **IAM**, open **IAM users** and select the lab operator, `driftctl-lab-admin`.
 2. On the **Permissions** tab, select only the checkbox beside the temporary policy. We named ours `DriftCTL-Lab-NameTagTest`.
 3. Select **Remove**. Make sure that the dialog lists only the test policy.
-4. Select **Remove policy**. Leave the other policies in place.
+4. Select **Remove** again. Leave the other policies in place. Make sure that the test policy disappears from the list. For centrally managed access, ask the administrator to withdraw the temporary grant.
 
 ### Step 7. Send a live AWS result to Slack
 
@@ -1036,14 +1288,14 @@ Open the link that GitHub CLI returns or find the new run under **Actions** → 
 
    In [our lab run](https://github.com/heyohjayy/DriftCTL/actions/runs/51577794885), both jobs succeeded. GitHub also saved the clean report and audit log in one artifact.
 
-   ![GitHub Actions shows green check marks beside scan and notify and one artifact for the clean run.](screenshots/52-sprint4a3-live-aws-slack-workflow.jpg)
+   ![GitHub Actions shows green check marks beside scan and notify and one artifact for the clean run.](screenshots/52-live-aws-slack-workflow.jpg)
 
 3. Select `notify` → **Send one live AWS lab result to Slack**.
 4. Look for `Slack confirmed delivery of the live AWS lab notification.`
 5. Open the Slack channel you chose in step 7a.
 6. For the clean test, look for `DriftCTL | AWS lab clean`. The message lists two expected resources, two live resources and zero findings. New messages also show the GitHub run number and say `No drift detected.`
 
-   ![DriftCTL reports zero findings in Ireland and links to the report, audit log and GitHub run.](screenshots/53-sprint4a3-live-aws-slack-clean.jpg)
+   ![DriftCTL reports zero findings in Ireland and links to the report, audit log and GitHub run.](screenshots/53-live-aws-slack-clean.jpg)
 
 7. In the Slack message, select **View workflow run**. Make sure that the link opens the run from step 7b.
 8. Compare the counts in Slack with the scan summary in GitHub.
@@ -1068,13 +1320,13 @@ Use only the lab security group. Make sure that the lab operator can change and 
 
    In `#drift-alerts`, the lower message shows the drift alert. The clean message above it came from an earlier test.
 
-   ![The Slack alert shows one finding in Ireland and a View workflow run link.](screenshots/54-sprint4a3-live-aws-slack-drift.png)
+   ![The Slack alert shows one finding in Ireland and a View workflow run link.](screenshots/54-live-aws-slack-drift.png)
 
 4. In the alert, select **View workflow run**. Open **Summary** and compare the counts with Slack.
 
    In [our drift run](https://github.com/heyohjayy/DriftCTL/actions/runs/51593665988), `scan` and `notify` both succeeded. DriftCTL found one change and Slack accepted the alert. The workflow keeps the details private, so **Artifacts** shows no download.
 
-   ![GitHub Actions shows one finding, two successful jobs and no artifact.](screenshots/55-sprint4a3-live-aws-drift-workflow.png)
+   ![GitHub Actions shows one finding, two successful jobs and no artifact.](screenshots/55-live-aws-drift-workflow.png)
 
 ##### Restore the lab after the Slack test
 
@@ -1088,14 +1340,16 @@ Restore the original tag even if the scan fails or Slack receives no message.
 
    In [our recovery run](https://github.com/heyohjayy/DriftCTL/actions/runs/51593934811), GitHub skipped `notify` because we turned Slack off. The workflow sent no second message.
 
-   ![GitHub Actions shows zero findings, a skipped notify job and one clean artifact.](screenshots/56-sprint4a3-live-aws-clean-after-slack-test.png)
+   ![GitHub Actions shows zero findings, a skipped notify job and one clean artifact.](screenshots/56-live-aws-clean-after-slack-test.png)
 
 ### Step 8. Monitor the AWS lab every six hours
 
 > [!IMPORTANT]
 > The live schedule is off on `main`. You can still [run a manual scan](#step-4-run-the-live-aws-lab-scan). To enable the schedule in your repository, complete step 8a first.
 
-The [live workflow](../.github/workflows/aws-lab-scan.yml) reads the same two AWS resources as a manual scan. GitHub runs it even when your computer is off. The sample schedule and `DRIFTCTL_SAMPLE_SLACK` setting have no effect on this workflow.
+The [current live workflow](../.github/workflows/aws-lab-scan.yml) reads the same two AWS resources as a manual scan. GitHub can run it while your computer is off. The sample schedule and `DRIFTCTL_SAMPLE_SLACK` setting have no effect on this workflow.
+
+If you copied [the workflow from version 1.2.0](https://github.com/heyohjayy/DriftCTL/blob/v1.2.0/.github/workflows/aws-lab-scan.yml), scheduled clean scans stay silent. For clean confirmations, follow [step 3g](#3g-prepare-the-workflow-files) with the current workflow and its matching scripts from `main`. Updating the local Python package alone leaves your workflow unchanged.
 
 | Result | What appears in GitHub | What goes to Slack |
 | --- | --- | --- |
@@ -1153,11 +1407,11 @@ Minute 17 avoids the start of the hour, when GitHub is often busy. [Scheduled ru
 4. Open `notify` and look for `Slack confirmed delivery of the live AWS lab notification.`
 5. In Slack, match the run number to GitHub. For a clean scan, look for `No drift detected.` and the download link.
 
-   In this example, GitHub started three scheduled scans. Slack received [run #15](https://github.com/heyohjayy/DriftCTL/actions/runs/52014433793) at 22:56 on December 26, 2026. On December 27, [run #16](https://github.com/heyohjayy/DriftCTL/actions/runs/52065216896) arrived at 06:52 and [run #17](https://github.com/heyohjayy/DriftCTL/actions/runs/52115493862) at 14:27. All times are West Africa Time (WAT).
+   [Screenshot 57](screenshots/README.md#57---scheduled-aws-scan-in-slack) shows three scheduled results in `#drift-alerts`. Run #15 arrived at 22:56 on December 26, 2026. Runs #16 and #17 arrived at 06:52 and 14:27 on December 27. All times are West Africa Time (WAT).
 
-   ![Slack shows three clean AWS lab scans in #drift-alerts. Runs #15, #16 and #17 each reported two expected resources, two live resources and zero findings.](screenshots/57-sprint4a3-scheduled-aws-scan-slack.png)
+   ![Slack shows three clean AWS lab scans in #drift-alerts. Runs #15, #16 and #17 each reported two expected resources, two live resources and zero findings.](screenshots/57-scheduled-aws-scan-slack.png)
 
-   In Slack, select **View workflow run** under a message to open the matching run in GitHub. The [delivery times](VALIDATION.md#sprint-4a3---scheduled-aws-scan-and-slack-delivery) can be more than six hours apart if GitHub delays a run.
+   Select **View workflow run** under a message to open its GitHub run. The [delivery log](VALIDATION.md#scheduled-aws-scans-and-slack-delivery) shows how actual times can differ from the six-hour schedule.
 
 6. If a message is missing, look for the run in GitHub first. A scan that never starts cannot send a message. If the run exists, [check Slack delivery](#slack-notification-errors).
 
@@ -1180,7 +1434,9 @@ Look for your default branch and the start time under `startedAt`. Open the retu
 2. Keep `workflow_dispatch` unchanged. Save the reviewed change to your default branch.
 3. Open **Actions** and make sure that **Run workflow** remains available. Review any runs already in progress.
 
-Pause the schedule before removing the lab resources or closing the AWS account.
+Pausing the schedule leaves AWS resources and access in place. For a disposable lab, wait for active runs to finish. Follow the [lab cleanup procedure](VALIDATION.md#remove-a-disposable-terraform-lab) in the original directory with the same backend and workspace.
+
+The S3 bucket, GitHub environments and IAM policies are separate from the two Terraform resources. [Retire temporary access](VALIDATION.md#retire-temporary-access) after cleanup. Ask the administrator to handle retained state versions according to your policy. Leave shared providers, roles and webhooks in place.
 
 <a name="troubleshooting"></a>
 
@@ -1208,12 +1464,14 @@ If AWS denies `AssumeRoleWithWebIdentity`, compare the role ARN, subject, branch
 | The live workflow or **Run workflow** button is missing | Make sure that the workflow file is on the default branch and you have write access. [Review step 3g](#3g-prepare-the-workflow-files). |
 | GitHub skipped the live scan | Compare the repository and branch in `jobs.scan.if` with the run. Start a new manual run on the default branch. |
 | Terraform cannot read the state | Make sure that the key matches the role policy and the bucket belongs to the role account. Use the locked provider for Linux. |
-| The job cannot identify both lab resources | Compare the state addresses and project tags with the example from step 2. Do not replace an existing state file. |
+| The role test passes but the scan cannot identify the lab | Compare the exact [state requirements](#step-4-run-the-live-aws-lab-scan) with your project. A nonempty file alone is insufficient. Never overwrite an existing state file to make the test pass. |
 | No artifact after a live run | Open the summary. The lab uploads evidence only for a clean scan. A failed job or detected drift produces no download. |
 
 ### AWS authentication errors
 
-If the session expires or the ARN ends in `:root`, run these commands in PowerShell to sign in again.
+For an IAM Identity Center profile, renew the session with `aws sso login --profile YOUR_OPERATOR_PROFILE`. Replace the placeholder with the assigned name.
+
+For the example IAM user, if the session expires or the ARN ends in `:root`, run these commands in PowerShell.
 
 ```powershell
 aws logout --profile driftctl-lab
@@ -1261,7 +1519,8 @@ Make sure that the ARN ends in `:user/driftctl-lab-admin`. If the profile does n
 
 | Symptom | What to do |
 | --- | --- |
-| No download link | Inspect the upload, download and comparison steps. If the first download fails, the workflow waits ten seconds and retries once by artifact ID. |
+| No download link for a sample | Inspect the upload, download and comparison steps. If the first download fails, the workflow waits ten seconds and retries once by artifact ID. |
+| No download link for a live scan | Only a verified clean scan produces an artifact. For drift, compare the summary with the two lab resources in your private AWS account. |
 | The ZIP link no longer works | Sign in to GitHub with read access. If the artifact expired, start a new run. |
 
 The intentional `failure` scenario produces no report or audit log. Open the failed run and compare it with the [failure example](#recognize-an-intentional-failure).

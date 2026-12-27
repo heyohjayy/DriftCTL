@@ -1,12 +1,14 @@
-# DriftCTL Architecture
+# DriftCTL architecture
 
-DriftCTL is a local, read-only comparison engine. It compares the infrastructure Terraform says is applied with the corresponding configuration AWS reports now, then produces findings and evidence for a human decision. It does not provision, modify, or delete infrastructure.
+DriftCTL compares the last recorded Terraform state with AWS. It can also compare two local JSON files. It writes findings and recommendations for human review. It never changes AWS or updates Terraform state.
 
 ## Remote state and live monitoring
 
-The [AWS lab workflow](../.github/workflows/aws-lab-scan.yml) compares the VPC and security group recorded in S3 with their current AWS settings. The [sample workflow](../examples/drift-monitor.yml) uses sample files. Its separate schedule stays off by default.
+The [live AWS lab workflow](../.github/workflows/aws-lab-scan.yml) compares the VPC and security group recorded in S3 with their current AWS settings. The [standalone sample workflow](../examples/drift-monitor.yml) uses sample files. Its separate schedule stays off by default.
 
-The live scan runs manually on `main`. The optional [six-hour schedule](GITHUB_ACTIONS.md#step-8-monitor-the-aws-lab-every-six-hours) is off. The workflow, GitHub environment and AWS role must all allow the same repository branch. Pushes and pull requests never start the live scan. Manual and scheduled runs share one queue so a new run cannot interrupt a scan in progress.
+The live scan runs manually on `main`. The optional [six-hour schedule](GITHUB_ACTIONS.md#step-8-monitor-the-aws-lab-every-six-hours) is off. The workflow, GitHub environment and AWS role must all allow the same repository branch. Pushes and pull requests never start the live scan.
+
+Manual and scheduled scans share the `driftctl-aws-lab` [concurrency group](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency). A new run leaves the active scan in progress. A newer pending run can replace an older pending run.
 
 ```mermaid
 flowchart TD
@@ -17,158 +19,152 @@ flowchart TD
     G -->|OpenID Connect| R["AWS read-only role"]
     R -->|Temporary credentials| J["GitHub runner"]
     J -->|GetObject for one key| S
-    S -->|Temporary local copy| TF["Terraform show -json"]
+    S -->|Temporary local copy| TF["terraform show -json"]
     TF -->|Recorded resource values| D["DriftCTL"]
     TF -->|VPC and security group IDs| C["Lab inventory script"]
     C -->|Two EC2 read requests| AWS
     AWS -->|Current resource values| D
     D -->|Verified counts| A["Run summary"]
-    D -->|Clean scan only| E["Report and audit log"]
+    D -->|Clean scan only| E["Downloadable report and audit log"]
     G -->|Job result and verified counts if available| N["Slack job in slack-notifications"]
     N -->|Summary and GitHub links| L["Slack channel"]
 ```
 
-The operator uses the S3 backend to save and lock state. The scan reads only `development/terraform.tfstate` with the expected bucket owner. It uses the [provider lock file](../infra/terraform/aws-lab-scan/.terraform.lock.hcl) to load the AWS schema without initializing a remote backend. The job never runs `terraform plan` or `terraform apply`.
+The operator runs Terraform with an S3 backend that stores and locks state. The GitHub job runs `terraform init -backend=false -input=false -lockfile=readonly` in [aws-lab-scan](../infra/terraform/aws-lab-scan/). This installs the locked AWS provider so Terraform can interpret the resource fields. The job never initializes the S3 backend or runs a plan or apply.
 
-The [lab script](../scripts/aws_lab_scan.py) passes the converted state to `--expected` and the fresh EC2 responses to `--live`. This limits the scan to the two recorded IDs. It cannot discover extra resources outside that scope. The general AWS collector remains available for [local scans](USAGE.md#6-choose-your-first-scan).
+The job requests only `development/terraform.tfstate` with the expected bucket owner. Terraform converts the downloaded copy to JSON. The script requires the [two specific lab resources](GITHUB_ACTIONS.md#step-4-run-the-live-aws-lab-scan) in the root module. It stops if the state has extra resources or child modules.
 
-Raw state, inventory and detailed findings stay on the temporary runner. The job validates the report and audit log before publishing clean results. See the [live lab instructions](GITHUB_ACTIONS.md#step-4-run-the-live-aws-lab-scan).
+The [lab script](../scripts/aws_lab_scan.py) looks up the VPC and security group by their recorded IDs. An empty response can indicate a missing resource. A failed request stops the job. The IAM role allows regional VPC and security group reads, but the script queries only those two IDs.
+
+The script passes the converted state to `--expected` and the fresh EC2 responses to `--live`. The detector still [matches snapshots by key](#provider-neutral-data-model). The scan cannot discover extra resources. The [local scanner](USAGE.md#6-choose-your-first-scan) can collect a wider inventory.
+
+Raw state, inventory and detailed findings stay on the temporary runner. The script checks the report, audit events, scan ID, counts and exit code. It rejects collection diagnostics. Only a clean comparison with two resources on each side can produce a download. The script compares both clean files with the expected output before upload.
 
 The [Slack job](GITHUB_ACTIONS.md#step-7-send-a-live-aws-result-to-slack) runs separately from the AWS job. Only the delivery step receives the webhook. Manual runs send alerts on request. For a clean confirmation on a manual run, select both Slack options.
 
-Each scheduled scan sends one Slack message with its GitHub run number and a link to the run. A clean result includes the counts and a link to the report and audit log for seven days. Drift alerts include counts only. Failure alerts omit partial counts. Canceled runs, skipped scans and repeat attempts skip delivery. If GitHub never starts a run, the workflow cannot send a message.
+When the schedule is on, only the first attempt of each run can send a Slack message. A clean result includes counts and a link to the evidence. The workflow requests seven days of storage. Drift alerts include counts without resource details. Failure alerts omit partial counts. Each message links to the run.
 
-## Design Goals
+The [workflow in version 1.2.0](https://github.com/heyohjayy/DriftCTL/blob/v1.2.0/.github/workflows/aws-lab-scan.yml) sent clean confirmations only on request for manual scans. See the [changelog](CHANGELOG.md#unreleased) for the change on `main`.
 
-- **Read-only by default:** DriftCTL never runs Terraform mutation commands and uses AWS collection APIs only.
-- **Provider-neutral comparison:** Terraform state and AWS API responses are transformed into the same internal resource model before comparison.
-- **Explainable findings:** Every finding includes its drift type, changed values, severity, impact assessment, and a remediation recommendation.
-- **Evidence-first operation:** Each scan writes a Markdown report and a hash-chained JSONL audit log.
-- **Composable service coverage:** A new AWS resource type is added through focused Terraform adaptation, AWS collection, normalization, severity policy, tests, and validation evidence.
+Canceled runs, skipped scans and repeat attempts skip delivery. If GitHub never starts a run, the workflow cannot send a message. See [scheduling errors](GITHUB_ACTIONS.md#scheduling-errors).
 
-## Scan Pipeline
+## Design goals
 
-```text
-Terraform configuration
-        |
-        v
-terraform plan -> human review and approval -> terraform apply
-                                                   |
-                          +------------------------+------------------------+
-                          |                                                 |
-                          v                                                 v
-             Terraform state (expected)                       Live AWS environment
-                          |                                                 |
-                          +------------------------+------------------------+
-                                                   |
-                                                   v
-                                  DriftCTL scan coordinator (read-only)
-                                                   |
-                  +--------------------------------+--------------------------------+
-                  |                                                                 |
-                  v                                                                 v
-     Terraform CLI loader: terraform show -json                    AWS collector: Describe/List/Get APIs
-                  |                                                                 |
-                  v                                                                 v
-     Terraform-state adapter -> expected ResourceSnapshots     boto3 adapter -> live ResourceSnapshots
-                  |                                                                 |
-                  +--------------------------------+--------------------------------+
-                                                   |
-                                                   v
-                             Tag-scope filtering and collection diagnostics
-                                                   |
-                                                   v
-                        Drift detector: missing | unmanaged | modified differences
-                                                   |
-                                                   v
-                        Severity, impact, explanation, and remediation policies
-                                                   |
-                          +------------------------+------------------------+
-                          |                                                 |
-                          v                                                 v
-          Markdown report grouped by category and severity     Hash-chained JSONL audit history
-                          |                                                 |
-                          +------------------------+------------------------+
-                                                   |
-                                                   v
-                              Human review and approved remediation
-                        Terraform change or AWS correction; never automatic
+- Keep infrastructure changes separate from scans. Only the operator runs Terraform to create, change or remove resources.
+- Convert each input to a common resource model before comparison.
+- Explain the evidence behind each finding and leave the decision to the operator.
+- Write a report and a linked audit history for each completed scan.
+
+## Scan pipeline
+
+The local command accepts one expected source and one live source. An offline scan uses both files. A local AWS scan uses Terraform and the AWS collector.
+
+```mermaid
+flowchart TD
+    T["Selected Terraform workspace"] -->|terraform show -json| A["Terraform adapter"]
+    F["Expected JSON file (--expected)"] --> A
+    W["AWS inventory"] -->|Read APIs| B["AWS adapter"]
+    L["Live JSON file (--live)"] --> B
+    A --> E["Filter expected snapshots by tag"]
+    B --> R["Filter live snapshots by tag"]
+    E --> D["Match keys and compare attributes"]
+    R --> D
+    D --> P["Classify findings and recommend actions"]
+    P --> M["Write Markdown report"]
+    M --> J["Verify and append audit log"]
+    J --> O["Display summary and return exit code"]
 ```
 
-Terraform remains the source of expected applied state. AWS remains the source of live configuration. DriftCTL is the independent read-only control point between them.
+The [CLI](../src/driftctl/cli.py) reads `driftctl.toml` in the current directory unless the operator selects a file with `--config`. Paths in that file resolve from its directory. Command-line paths resolve from the working directory. Explicit options override file defaults. Supplying both input files bypasses the defaults after configuration validation.
+
+The local Terraform loader runs only `terraform show -json` in the chosen project. It uses the workspace and credentials available to Terraform. Editing a `.tf` file alone does not change the comparison. The AWS collector uses the selected profile, Region and optional assumed role.
 
 ## Components
 
 | Layer | Responsibility | Main modules |
 | --- | --- | --- |
 | CLI and configuration | Resolves `driftctl.toml` and command-line options, validates inputs, coordinates a scan, renders terminal output, and returns automation-friendly exit codes. | `cli.py`, `scan_config.py` |
-| Expected-state loader | Executes `terraform show -json` in an initialized Terraform working directory, or reads an offline expected-inventory fixture. | `loaders/terraform_cli.py` |
-| Live-inventory collector | Uses the configured AWS profile or assumed role to call supported read APIs and records collection limitations as diagnostics. | `collectors/aws.py` |
+| Expected-state loader | The CLI reads `--expected` directly. For `--terraform-dir`, the loader asks Terraform for the recorded state. | `cli.py`, `loaders/terraform_cli.py` |
+| Live inventory | The CLI reads `--live` directly. Otherwise, the collector queries supported AWS services and records known limitations. | `cli.py`, `collectors/aws.py` |
 | Adapters | Convert raw Terraform state and boto3 responses into the provider-neutral snapshot model. | `adapters/terraform_state.py`, `adapters/boto3_snapshots.py`, service helpers |
 | Scope filter | Applies optional `KEY=VALUE` tag scope consistently to expected and live snapshots. | `scoping.py` |
-| Drift detector | Compares snapshots by stable identity and records missing, unmanaged, or modified differences. | `detector.py` |
+| Drift detector | Matches snapshots by key and records missing, unmanaged or modified resources. | `detector.py` |
 | Policy and presentation | Assigns severity, assesses known impacts, explains the difference, and produces a conservative recommended next action. | `severity_rules.py`, `presentation.py` |
-| Evidence writers | Render the terminal view and Markdown report, then verify and append the JSONL audit chain. | `reporting.py`, `audit.py` |
+| Evidence writers | Write the Markdown report, verify and append audit events, then display the result in the terminal. | `reporting.py`, `audit.py` |
 
-## Provider-Neutral Data Model
+## Provider-neutral data model
 
-Adapters produce a `ResourceSnapshot` for each supported resource. A snapshot contains:
+A `ResourceSnapshot` describes one resource and the attributes DriftCTL can compare. It contains an identity, a category and the normalized attributes. It can also hold a Terraform address and a `provider_managed` flag.
 
-- a stable `ResourceIdentity`: provider, resource type, and name;
-- a resource category such as Networking, Compute, IAM, Storage, or Database;
-- normalized, comparison-relevant attributes;
-- optional Terraform source-address and provider-managed metadata.
+The [detector](../src/driftctl/detector.py) uses `provider:resource_type:name` as the key. The [Terraform adapter](../src/driftctl/adapters/terraform_state.py) and [AWS adapter](../src/driftctl/adapters/boto3_snapshots.py) choose the name for each resource type.
 
-The detector compares snapshot identities first. It classifies a resource as:
+| Resource | Name used for matching | Example consequence |
+| --- | --- | --- |
+| VPC or EC2 instance | The `Name` tag when present, otherwise the resource ID when available. | Changing `Name` can produce a missing old key and an unmanaged new key. |
+| Security group | The group name when present, otherwise the ID when available. | Changing only the `Name` tag keeps the group name. The lab reports one modified group. |
+| S3 bucket | Bucket name. | The adapter combines public access and encryption settings with the bucket. |
+| Route 53 record | Zone name, record name and record type. | Changing the value of an A record keeps its key. |
 
-| Drift type | Meaning |
+The detector keeps the last snapshot for each key on each side. Account, Region, VPC ID and Terraform address are not separate key fields. For example, two groups with the same name in different VPCs can share a key. Narrow the scan and review ambiguous names before acting.
+
+The adapters can combine several Terraform resources into one snapshot. For example, supported standalone security group rules join their parent group. A state list and a scan summary can therefore show different counts.
+
+The filter requires every requested tag on each side independently. A changed tag can exclude one side. A filter that excludes both sides can produce a clean scan with zero resources.
+
+| Drift type | Meaning within the selected scope |
 | --- | --- |
-| `missing` | Terraform expects the resource, but it was not found in the live inventory. |
-| `unmanaged` | The live inventory contains an in-scope resource that Terraform does not manage. AWS-managed resources identified by the collector are excluded from this classification. |
-| `modified` | Expected and live snapshots share an identity but differ in one or more normalized attributes. |
+| `missing` | Only the Terraform inventory contains the key. Review workspace, Region and filters before inferring deletion. |
+| `unmanaged` | Only the AWS inventory contains the key. Another workspace can manage it. The detector skips live-only snapshots marked `provider_managed`, such as zone apex NS and SOA records. |
+| `modified` | Both inventories contain the key and at least one supported attribute differs. |
 
-Normalizing both sources before comparison prevents provider-specific response shapes from leaking into the detection logic. It also keeps resource collection, comparison rules, and reporting policies independently testable.
+For matching keys, the detector compares top-level attributes. It ignores dictionary and list order recursively. A missing field and an explicit null value compare as equal at the top level.
 
-## Classification and Recommendations
+## Classification and recommendations
 
-After the detector produces a finding, modular severity rules classify it as `minor`, `moderate`, `severe`, or `critical`. Presentation rules then provide:
+The [severity rules](../src/driftctl/severity_rules.py) run in order. The first matching rule assigns `minor`, `moderate`, `severe` or `critical` and recommends an action. The engine evaluates findings only. A clean result cannot establish that the configuration is secure.
 
-- an explanation of the difference and its known consequence;
-- security, cost, and availability impact assessments, or `NOT ASSESSED` when the evidence is insufficient;
-- a recommendation that requires human review and approval;
-- expected and live values for the changed attributes.
+For example, the critical security group rule looks for public IPv4 ingress on port 22, port 3389, all ports or all protocols. It does not test the IPv6 range `::/0`. The [coverage table](../README.md#what-a-scan-covers) lists other limits.
 
-DriftCTL does not decide whether Terraform or AWS is correct. A detected difference may represent an accidental change, an urgent operational correction, or an intentional change that was not yet reflected in Terraform. The tool preserves that decision for the responsible team.
+The report shows the available expected and live values. For new or missing resources, one side reads `Not applicable`. The presentation layer assesses security, cost and availability separately. It uses `NOT ASSESSED` where the impact is unknown.
 
-## Reports and Audit Evidence
+The team decides whether the observed change was intentional. DriftCTL never applies a recommendation.
 
-Each completed scan writes two local artifacts:
+## Reports and audit evidence
 
-- a Markdown report organized by category and severity, including scan totals, collection diagnostics, findings, impacts, and remediation guidance;
-- a JSONL audit log with scan, diagnostic, finding, severity-decision, and remediation events.
+Each completed scan replaces its Markdown report and appends events to its audit log. Match the report's scan ID to the latest `scan` event in that log. Review the counts and any collection diagnostics before accepting a clean result.
 
-Audit events are serialized canonically and linked by SHA-256 hashes. DriftCTL verifies the existing chain before appending new events; changed, reordered, or malformed retained events cause the scan to fail rather than silently extend untrusted evidence.
+The [audit writer](../src/driftctl/audit.py) records one JSON object per line (JSONL). It writes a scan event, one event per diagnostic and three events per finding. Those three events record the finding, severity decision and recommendation.
+
+The writer verifies the retained chain before appending events. Each new event includes the previous event's hash and its own SHA-256 hash. When it encounters older unlinked JSON events, it records their count and a hash of their contents in an anchor event.
 
 > [!IMPORTANT]
-> The audit chain is tamper-evident only for the retained local file. A user with filesystem access can delete or replace the entire log. Teams that require stronger retention guarantees should archive reports and audit logs in an access-controlled external system, such as their CI artifact store or central logging platform.
+> If the audit write fails, the new report can already exist. Match the scan ID in the report to a completed run and its audit events.
+>
+> Keep an independent, access-controlled copy if you need to detect loss of the file or its final entries. The local chain alone cannot establish that the retained history is complete.
 
-## Read-Only Safety Boundary
+## Read-only safety boundary
 
-The scan path does not run `terraform init`, `terraform plan`, `terraform apply`, `terraform destroy`, `terraform refresh`, or AWS mutation APIs. Terraform provisioning, remediation, and cleanup remain outside DriftCTL and must be performed separately through the team's approved change process and administrative identity.
+DriftCTL reads AWS configuration and Terraform state. It writes only local evidence and configuration. The separate GitHub preparation step initializes a provider without a backend. Only the lab operator provisions resources or performs cleanup.
 
-The supplied [read-only IAM policy](../infra/iam/driftctl-read-only-policy.json) is scoped to the AWS read actions needed for currently supported collection. A team can additionally constrain collection by Region, AWS account, role assumption, and tag scope.
+The [inventory policy](../infra/iam/driftctl-read-only-policy.json) permits the collector to read multiple services. It does not grant S3 state object access or `sts:AssumeRole`. For `--role-arn`, arrange permission to assume the target role and configure its trust policy separately. Terraform needs its own backend access.
 
-## Automation Boundary
+Tags limit comparisons. Some APIs list resources before filtering. The Region selects regional clients, while IAM and Route 53 can return account-wide data. Use AWS permissions to limit what the identity can read.
 
-Manual and automated runners invoke the same `driftctl scan` coordinator. The command returns:
+## Automation boundary
+
+Use the [scan exit code](USAGE.md#7-read-the-results) with the terminal output and evidence from the same run.
 
 | Exit code | Meaning |
 | --- | --- |
-| `0` | Scan completed with no findings, or no finding met the configured `--fail-on` threshold. |
-| `2` | Drift was found, or a finding met the configured `--fail-on` threshold. |
-| `1` | The scan could not complete, for example because configuration, Terraform state, AWS credentials, collection, or audit-chain verification failed. |
+| `0` | The scan completed with no findings, or none reached the explicit `--fail-on` threshold. |
+| `1` | The scan failed. Common causes include configuration, state access, collection and audit errors. |
+| `2` | A completed scan found drift at or above the selected threshold. By default, any finding qualifies. Invalid CLI arguments can also return `2` before a scan starts. |
 
-This contract allows Jenkins or GitHub Actions to archive the report and audit log, apply notification policy, and distinguish an operational finding from a failed scan. Automation does not change the scanner's read-only behavior or perform remediation.
+The threshold affects the exit code only. Reports and audit events still include every finding.
+
+If the CLI reports an argument error, the scan never started. Before you interpret code `2` as drift, look for a new report and matching audit events.
+
+The live workflow treats verified drift as a successful comparison. Read the scan summary to distinguish drift from a clean result. The sample workflows also compare the findings with the selected scenario.
 
 ### Offline scans and Slack delivery
 
@@ -179,15 +175,17 @@ If a scan or evidence check fails, the monitor writes a failure preview and fail
 
 The monitor reads each finding from the audit log and keeps its original report ID.
 It sorts findings by severity and uses the highest severity in the heading.
-Clean scans produce no preview unless the operator selects the manual confirmation option.
+For a manual clean scan, select the confirmation option to generate a preview.
+
 The [project workflow](../.github/workflows/drift-monitor.yml) stores the evidence in GitHub and compares the download with the original files.
 If the first download fails, the workflow waits ten seconds and retries once with the ID from the upload.
 The retry uses a separate folder so that partial files cannot affect the comparison.
+
 Pull requests that match the workflow paths run six samples without access to the Slack environment.
 Manual runs select one sample. Only manual runs on `main` can send Slack messages, and the operator must enable delivery.
 
 The [example workflow](../examples/drift-monitor.yml) lets other repositories run the same samples on demand.
-Its [optional six-hour schedule](GITHUB_ACTIONS.md#5-run-the-sample-every-six-hours-optional) runs the clean sample.
+Its [optional six-hour schedule](GITHUB_ACTIONS.md#optional-schedule-the-sample-scan-every-six-hours) runs the clean sample.
 Slack delivery requires the default branch. For scheduled messages, set the repository variable `DRIFTCTL_SAMPLE_SLACK` to `true`.
 
 Both workflows use a separate [Slack sender](../scripts/slack_notify.py).
@@ -197,22 +195,24 @@ On failure, it links only to the run and preserves the failed job status.
 The sender makes one HTTPS request to Slack. It follows no redirects and never prints response bodies.
 These tests use no AWS access.
 
-## Extending AWS Coverage
+## Extending AWS coverage
 
-Adding support for a resource type requires the following work as one unit:
+Use these steps when adding a resource type.
 
 1. Add Terraform-state adaptation to produce the expected snapshot.
 2. Add only the AWS read collection required for the live snapshot.
-3. Normalize both sides to stable identities and comparison-relevant attributes.
+3. Define matching keys and comparable attributes for both sources. Test duplicate names and tag changes.
 4. Add or extend severity, impact, explanation, and remediation rules.
 5. Add focused unit tests and update the least-privilege IAM policy test.
 6. Validate the path in a non-production environment and record sanitized evidence.
 
-Unsupported Terraform types remain visible as collection diagnostics rather than being silently ignored or incorrectly reported as drift.
+The Terraform adapter reports unsupported managed resource types in collection diagnostics. It skips data sources. Review the diagnostics to see what the comparison covered.
 
-## Related Documentation
+## Related documentation
 
-- [Usage Guide](USAGE.md): first-time and repeatable manual scans.
-- [Linux Quick Walkthrough](LINUX_USAGE.md): a direct Ubuntu/Debian disposable-example path.
-- [Controlled Validation Guide](VALIDATION.md): non-production validation procedures and evidence.
-- [Read-only IAM policy](../infra/iam/driftctl-read-only-policy.json): AWS collection permissions for supported resources.
+- The [usage guide](USAGE.md) explains local scans and results.
+- The [Linux walkthrough](LINUX_USAGE.md) creates and removes a small test environment.
+- The [GitHub Actions guide](GITHUB_ACTIONS.md) covers sample and live workflows.
+- The [validation guide](VALIDATION.md) shows the controlled tests and their results.
+- The [read-only IAM policy](../infra/iam/driftctl-read-only-policy.json) lists permissions for local AWS scans.
+- The [evidence index](screenshots/README.md) links each set of screenshots to its test instructions.

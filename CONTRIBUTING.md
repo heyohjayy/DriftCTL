@@ -1,12 +1,10 @@
 # Contributing to DriftCTL
 
-Thank you for considering a contribution to DriftCTL. Contributions that make Terraform-to-AWS drift detection clearer, safer, and more useful are welcome.
+DriftCTL compares Terraform state with AWS. You can contribute code, tests, documentation or examples.
 
 By submitting a contribution for inclusion in DriftCTL, you agree to license that contribution under the [GNU Affero General Public License v3.0](LICENSE), unless you explicitly state otherwise in writing.
 
-## Useful Contributions
-
-Areas where help is especially valuable include:
+## Useful contributions
 
 - Support for additional AWS resource types through Terraform adapters, read-only AWS collectors, normalization, detection rules, and tests.
 - Severity, impact, explanation, and remediation policies that remain conservative when the available data cannot establish risk reliably.
@@ -14,63 +12,64 @@ Areas where help is especially valuable include:
 - Documentation improvements, including first-use guidance, production scanning guidance, and sanitized validation evidence.
 - Non-production validation infrastructure that is short-lived, cost-aware, and easy to clean up.
 
-## Before You Start
+## Before you start
 
-Open or review an issue before beginning a substantial change so the scope and intended behavior are clear. Do not include AWS credentials, Terraform state, private infrastructure details, or unredacted screenshots in an issue, branch, commit, or pull request.
+Open or review an issue before a substantial change. Keep credentials, state files, private infrastructure details and unredacted screenshots out of issues, branches, commits and pull requests.
 
-DriftCTL is strictly read-only. Contributions must not add AWS mutation APIs or make DriftCTL run `terraform init`, `terraform plan`, `terraform apply`, or `terraform refresh`. Keep infrastructure creation, controlled drift, remediation, and teardown in separately documented validation workflows using an approved administrative identity.
+Keep the [scanner read-only](docs/ARCHITECTURE.md#read-only-safety-boundary). It reads recorded state with `terraform show -json`. Do not add AWS write calls or make the scanner run `terraform init`, `terraform plan`, `terraform apply`, `terraform refresh` or `terraform destroy`.
 
-## Development Workflow
+The [GitHub Actions lab](docs/ARCHITECTURE.md#remote-state-and-live-monitoring) installs a provider in a separate preparation step with the backend disabled. Only the operator creates, changes or removes lab resources.
 
-1. Fork the repository and clone your fork:
+## Development workflow
+
+1. Fork the repository. Replace `YOUR_USERNAME` with the owner of your fork. Run these commands in your terminal.
 
    ```bash
-   git clone https://github.com/<your-username>/DriftCTL.git
+   git clone https://github.com/YOUR_USERNAME/DriftCTL.git
    cd DriftCTL
    ```
 
-2. Create a focused branch:
+2. Run this command to create a branch for the change.
 
    ```bash
    git switch -c feature/short-description
    ```
 
-3. Create and activate a Python virtual environment with Python 3.11 or later. The package-install path in the [Usage Guide](docs/USAGE.md#4-install-driftctl) is for ordinary users; contributors work from this source checkout.
+3. Use Python 3.11 or later. Follow [Create a Python environment](docs/VALIDATION.md#2-create-a-python-environment) through activation, then return here.
 
-4. Install the project and development dependencies:
+4. From the repository root, run this command to install DriftCTL and its development dependencies.
 
    ```bash
    python -m pip install -e ".[dev]"
    ```
 
-5. Make the smallest change that solves the stated problem. Keep provider-specific parsing in adapters and keep comparison logic independent of raw Terraform or boto3 response formats.
+5. Keep the change focused. Parse Terraform and AWS responses in [adapters](docs/ARCHITECTURE.md#components). Compare the resulting resources in the detector.
 
-6. Add or update tests for every behavior change. New supported resource types need Terraform adaptation, live AWS collection, classification, and regression coverage. Run the full suite:
+6. Add tests for each behavior change. For a new resource type, cover [all stages of the comparison](docs/ARCHITECTURE.md#extending-aws-coverage). Run this command to test the project.
 
    ```bash
    python -m pytest
    ```
 
-7. Check the working tree for whitespace errors:
+7. Run this command to find whitespace errors in your local edits.
 
    ```bash
    git diff --check
    ```
 
-## AWS and Terraform Safety
+## AWS and Terraform safety
 
-Use only a personal, learning, or non-production AWS environment for live validation. Apply the repository's least-privilege [read-only IAM policy](infra/iam/driftctl-read-only-policy.json) to the identity used by DriftCTL.
+Use a dedicated test account for live validation. Give the local scanner the [read-only inventory policy](infra/iam/driftctl-read-only-policy.json). The [GitHub Actions lab role](docs/GITHUB_ACTIONS.md#3c-create-the-read-only-policy) uses a different policy for its two resources and S3 state.
 
-Terraform actions and any controlled drift changes must be performed separately, with an approved administrative identity. Before creating chargeable resources, review `terraform plan`; after validation, restore the intended state and destroy temporary resources.
+Use a separate operator identity for Terraform and deliberate test changes. Review the plan before creating resources. Restore each change and [remove temporary resources and access](docs/VALIDATION.md#7-clean-up-the-lab) after testing.
 
-## Pull Requests
+## Pull requests
 
-Before opening a pull request:
+Before you open a pull request, review your changes.
 
 - Explain the problem and the behavior your change adds or corrects.
 - Include relevant test results.
-- Update documentation when a user-facing workflow, supported resource type, or configuration option changes.
+- For screenshots, use a numbered filename that describes the test, such as `NN-clean-scan.png`. Use the next available number and omit internal planning labels.
+- Update the affected guides. Put each screenshot under the step it demonstrates and link it from the [evidence index](docs/screenshots/README.md).
 - Keep commits focused and use clear, descriptive commit messages.
 - Do not include generated reports, audit logs, Terraform plans, credentials, or private infrastructure data.
-
-Thank you for helping make DriftCTL safer and more dependable.
