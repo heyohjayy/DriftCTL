@@ -304,7 +304,7 @@ Choose one path. Expand only the option you need. Run commands one at a time unl
 <details>
 <summary>Option A. Try DriftCTL without AWS</summary>
 
-Run the block for your operating system in a new terminal. It creates a folder and downloads two samples from release `v1.2.0`. If the folder already exists, choose a new name. You need no AWS account or Terraform project.
+Run the block for your operating system in a new terminal. It creates a folder and downloads two samples from release `v1.2.1`. If the folder already exists, choose a new name. You need no AWS account or Terraform project.
 
 **Windows PowerShell**
 
@@ -314,8 +314,8 @@ Run the block for your operating system in a new terminal. It creates a folder a
     $demo = Join-Path $HOME 'driftctl-offline'
     New-Item -ItemType Directory -Path $demo | Out-Null
     Set-Location -LiteralPath $demo
-    Invoke-WebRequest -Uri "https://raw.githubusercontent.com/heyohjayy/DriftCTL/v1.2.0/examples/expected.json" -OutFile expected.json
-    Invoke-WebRequest -Uri "https://raw.githubusercontent.com/heyohjayy/DriftCTL/v1.2.0/examples/live.json" -OutFile live.json
+    Invoke-WebRequest -Uri "https://raw.githubusercontent.com/heyohjayy/DriftCTL/v1.2.1/examples/expected.json" -OutFile expected.json
+    Invoke-WebRequest -Uri "https://raw.githubusercontent.com/heyohjayy/DriftCTL/v1.2.1/examples/live.json" -OutFile live.json
 }
 ```
 
@@ -323,8 +323,8 @@ Run the block for your operating system in a new terminal. It creates a folder a
 
 ```bash
 mkdir ~/driftctl-offline && cd ~/driftctl-offline && \
-curl -fsSLo expected.json https://raw.githubusercontent.com/heyohjayy/DriftCTL/v1.2.0/examples/expected.json && \
-curl -fsSLo live.json https://raw.githubusercontent.com/heyohjayy/DriftCTL/v1.2.0/examples/live.json
+curl -fsSLo expected.json https://raw.githubusercontent.com/heyohjayy/DriftCTL/v1.2.1/examples/expected.json && \
+curl -fsSLo live.json https://raw.githubusercontent.com/heyohjayy/DriftCTL/v1.2.1/examples/live.json
 ```
 
 **All three systems**
@@ -378,7 +378,7 @@ Windows PowerShell
     $demo = Join-Path $HOME 'driftctl-live-example'
     New-Item -ItemType Directory -Path $demo | Out-Null
     Set-Location -LiteralPath $demo
-    Invoke-WebRequest -Uri "https://raw.githubusercontent.com/heyohjayy/DriftCTL/v1.2.0/examples/live-usage/driftctl-example-security-group.tf" -OutFile main.tf
+    Invoke-WebRequest -Uri "https://raw.githubusercontent.com/heyohjayy/DriftCTL/v1.2.1/examples/live-usage/driftctl-example-security-group.tf" -OutFile main.tf
 }
 $env:AWS_PROFILE = "driftctl-terraform-admin"
 ```
@@ -388,7 +388,7 @@ macOS or Linux
 ```bash
 mkdir "$HOME/driftctl-live-example" &&
 cd "$HOME/driftctl-live-example" &&
-curl -fsSLo main.tf https://raw.githubusercontent.com/heyohjayy/DriftCTL/v1.2.0/examples/live-usage/driftctl-example-security-group.tf &&
+curl -fsSLo main.tf https://raw.githubusercontent.com/heyohjayy/DriftCTL/v1.2.1/examples/live-usage/driftctl-example-security-group.tf &&
 export AWS_PROFILE="driftctl-terraform-admin"
 ```
 

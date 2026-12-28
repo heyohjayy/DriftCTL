@@ -1,9 +1,38 @@
 # Changelog
 
-## Unreleased
+## [1.2.1](https://github.com/heyohjayy/DriftCTL/releases/tag/v1.2.1) - 2026-12-28
 
-- When enabled, [scheduled AWS lab scans](GITHUB_ACTIONS.md#step-8-monitor-the-aws-lab-every-six-hours) now send a Slack confirmation for clean results. The schedule stays off by default.
-- Live Slack messages now include the GitHub run number. [See the scheduled results](screenshots/README.md#57---scheduled-aws-scan-in-slack) for examples.
+DriftCTL 1.2.1 fixes missed drift, reduces false alerts and protects local scan files.
+
+### Fixed
+
+- DriftCTL uses resource IDs to distinguish resources with the same name. It stops if it cannot match them safely.
+- Network access control lists now include TCP and UDP port ranges and ICMP types and codes in comparisons.
+- DriftCTL detects changes to the order of container commands, ECS placement strategies, Lambda layers and load balancer actions.
+- The scanner rejects malformed inventories, incomplete ECS responses and S3 settings that lack a parent bucket in Terraform state.
+- Resource matching and tag filters now handle more differences between Terraform and AWS. This reduces false alerts for supported resources.
+- IAM warnings distinguish service permissions from full administrator access. Conditional wildcard grants prompt a review.
+- If AWS no longer lists a resource, the report recommends investigating its absence before restoring it.
+- The scanner reads Terraform output as UTF-8 and reports invalid output clearly.
+
+### Reports and audit logs
+
+- New reports, terminal output and audit logs omit the values of Lambda environment variables, ECS container settings and EventBridge targets.
+- DriftCTL rejects output paths that overlap the inputs or each other.
+- Concurrent scans take turns writing to the audit log. If the audit write fails, the previous report stays in place.
+
+Keep earlier reports and logs private. Upgrading leaves existing files unchanged.
+
+### Compatibility
+
+DriftCTL requires Python 3.11 or later and `boto3>=1.36,<2`.
+
+### GitHub Actions
+
+- When enabled, [scheduled AWS lab scans](GITHUB_ACTIONS.md#step-8-monitor-the-aws-lab-every-six-hours) send a Slack confirmation for clean results. The schedule stays off by default.
+- Live Slack messages include the GitHub run number. [See the scheduled results](screenshots/README.md#57---scheduled-aws-scan-in-slack) for examples.
+
+If you copied the workflow from version 1.2.0, [update the workflow and its scripts together](GITHUB_ACTIONS.md#3g-prepare-the-workflow-files). Upgrading the Python package leaves your workflow unchanged.
 
 ## [1.2.0](https://github.com/heyohjayy/DriftCTL/releases/tag/v1.2.0) - 2026-12-24
 

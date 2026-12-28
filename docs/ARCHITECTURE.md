@@ -44,7 +44,7 @@ The [Slack job](GITHUB_ACTIONS.md#step-7-send-a-live-aws-result-to-slack) runs s
 
 When the schedule is on, only the first attempt of each run can send a Slack message. A clean result includes counts and a link to the evidence. The workflow requests seven days of storage. Drift alerts include counts without resource details. Failure alerts omit partial counts. Each message links to the run.
 
-The [workflow in version 1.2.0](https://github.com/heyohjayy/DriftCTL/blob/v1.2.0/.github/workflows/aws-lab-scan.yml) sent clean confirmations only on request for manual scans. See the [changelog](CHANGELOG.md#unreleased) for the change on `main`.
+The [workflow in version 1.2.0](https://github.com/heyohjayy/DriftCTL/blob/v1.2.0/.github/workflows/aws-lab-scan.yml) sent clean confirmations only on request for manual scans. [Version 1.2.1](https://github.com/heyohjayy/DriftCTL/releases/tag/v1.2.1) also sends a clean confirmation when the schedule is on.
 
 Canceled runs, skipped scans and repeat attempts skip delivery. If GitHub never starts a run, the workflow cannot send a message. See [scheduling errors](GITHUB_ACTIONS.md#scheduling-errors).
 

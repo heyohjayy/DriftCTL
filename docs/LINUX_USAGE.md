@@ -398,7 +398,7 @@ output "driftctl_example_security_group_id" {
 Run this command in the operator terminal to download the versioned example. If you used option A, skip this command.
 
 ```bash
-curl -fsSLo ./main.tf https://raw.githubusercontent.com/heyohjayy/DriftCTL/v1.2.0/examples/live-usage/driftctl-example-security-group.tf
+curl -fsSLo ./main.tf https://raw.githubusercontent.com/heyohjayy/DriftCTL/v1.2.1/examples/live-usage/driftctl-example-security-group.tf
 ```
 
 </details>
