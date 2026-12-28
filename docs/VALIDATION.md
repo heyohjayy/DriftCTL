@@ -497,7 +497,7 @@ The screenshots show earlier tests. Your resource names and counts can differ.
 
 ### Test 1: Find a small tag change
 
-Change only the `Owner` tag. DriftCTL compares this value after it [matches the VPC](ARCHITECTURE.md#provider-neutral-data-model). Changing the `Name` tag can produce two findings instead.
+Change only the `Owner` tag. DriftCTL compares this value after it [matches the VPC](ARCHITECTURE.md#provider-neutral-data-model). Keep the VPC ID and the tags that select the test resources unchanged.
 
 In the VPC console, select the Terraform-managed test VPC with `Project=Test`. Record whether `Owner` exists and its exact value. If it already equals `drift-validation`, skip this test. Otherwise, set the temporary tag below.
 

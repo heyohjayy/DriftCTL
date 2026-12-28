@@ -3,7 +3,9 @@ from datetime import datetime, timezone
 import boto3
 from botocore.stub import Stubber
 
+from driftctl.adapters.boto3_snapshots import adapt_boto3_inventory
 from driftctl.collectors.aws import AwsInventoryCollector
+from driftctl.scoping import filter_snapshots_by_tag_scope
 
 
 def _session() -> boto3.Session:
@@ -125,4 +127,7 @@ def test_eks_collection_filters_clusters_and_inherits_scope_to_node_groups() -> 
     assert [item["nodegroupName"] for item in inventory["EKSNodegroups"]] == [
         "workers"
     ]
-    assert inventory["EKSNodegroups"][0]["tags"] == {"Project": "Test"}
+    assert inventory["EKSNodegroups"][0]["tags"] == {}
+    snapshots = adapt_boto3_inventory(inventory)
+    assert len(filter_snapshots_by_tag_scope(snapshots, {"Project": "Test"})) == 2
+    assert snapshots[1].attributes["tags"] == {}

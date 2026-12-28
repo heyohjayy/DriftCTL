@@ -70,9 +70,10 @@ flowchart TD
     E --> D["Match keys and compare attributes"]
     R --> D
     D --> P["Classify findings and recommend actions"]
-    P --> M["Write Markdown report"]
+    P --> M["Prepare temporary Markdown report"]
     M --> J["Verify and append audit log"]
-    J --> O["Display summary and return exit code"]
+    J --> S["Replace the previous report"]
+    S --> O["Display summary and return exit code"]
 ```
 
 The [CLI](../src/driftctl/cli.py) reads `driftctl.toml` in the current directory unless the operator selects a file with `--config`. Paths in that file resolve from its directory. Command-line paths resolve from the working directory. Explicit options override file defaults. Supplying both input files bypasses the defaults after configuration validation.
@@ -89,27 +90,27 @@ The local Terraform loader runs only `terraform show -json` in the chosen projec
 | Adapters | Convert raw Terraform state and boto3 responses into the provider-neutral snapshot model. | `adapters/terraform_state.py`, `adapters/boto3_snapshots.py`, service helpers |
 | Scope filter | Applies optional `KEY=VALUE` tag scope consistently to expected and live snapshots. | `scoping.py` |
 | Drift detector | Matches snapshots by key and records missing, unmanaged or modified resources. | `detector.py` |
-| Policy and presentation | Assigns severity, assesses known impacts, explains the difference, and produces a conservative recommended next action. | `severity_rules.py`, `presentation.py` |
-| Evidence writers | Write the Markdown report, verify and append audit events, then display the result in the terminal. | `reporting.py`, `audit.py` |
+| Policy and presentation | Assigns severity, assesses known impacts, explains the difference, and produces a conservative recommended next action. | `iam.py`, `severity_rules.py`, `presentation.py` |
+| Evidence writers | Prepare a private summary, append audit events, publish the report and display the result. | `evidence.py`, `reporting.py`, `audit.py`, `scan_files.py` |
 
 ## Provider-neutral data model
 
 A `ResourceSnapshot` describes one resource and the attributes DriftCTL can compare. It contains an identity, a category and the normalized attributes. It can also hold a Terraform address and a `provider_managed` flag.
 
-The [detector](../src/driftctl/detector.py) uses `provider:resource_type:name` as the key. The [Terraform adapter](../src/driftctl/adapters/terraform_state.py) and [AWS adapter](../src/driftctl/adapters/boto3_snapshots.py) choose the name for each resource type.
+The [detector](../src/driftctl/detector.py) compares resources from the same provider and resource type. The [Terraform adapter](../src/driftctl/adapters/terraform_state.py) and [AWS adapter](../src/driftctl/adapters/boto3_snapshots.py) supply the resource ID and display name when available.
 
-| Resource | Name used for matching | Example consequence |
+| Resource | How DriftCTL matches it | What the report shows |
 | --- | --- | --- |
-| VPC or EC2 instance | The `Name` tag when present, otherwise the resource ID when available. | Changing `Name` can produce a missing old key and an unmanaged new key. |
-| Security group | The group name when present, otherwise the ID when available. | Changing only the `Name` tag keeps the group name. The lab reports one modified group. |
-| S3 bucket | Bucket name. | The adapter combines public access and encryption settings with the bucket. |
-| Route 53 record | Zone name, record name and record type. | Changing the value of an A record keeps its key. |
+| VPC or EC2 instance | Resource ID | A change to the `Name` tag alone produces one modified resource. |
+| Security group | Group ID | Two groups called `web` in different VPCs keep their own findings. |
+| S3 bucket | Bucket name | The bucket includes its public access and encryption settings. |
+| Route 53 record | Hosted zone ID, record name, type and routing set identifier when present | Two weighted records can share a name and still match separately. |
 
-The detector keeps the last snapshot for each key on each side. Account, Region, VPC ID and Terraform address are not separate key fields. For example, two groups with the same name in different VPCs can share a key. Narrow the scan and review ambiguous names before acting.
+Different IDs identify different resources, even when the names match. If an inventory lacks an ID, DriftCTL can match a unique name. A repeated ID or an ambiguous name without an ID stops the scan with exit code `1`. Review the conflicting entries before you run the scan again.
 
 The adapters can combine several Terraform resources into one snapshot. For example, supported standalone security group rules join their parent group. A state list and a scan summary can therefore show different counts.
 
-The filter requires every requested tag on each side independently. A changed tag can exclude one side. A filter that excludes both sides can produce a clean scan with zero resources.
+The filter requires every requested tag on each side independently. Terraform's `tags_all` includes defaults from the provider. If an EKS node group has no tags, the filter uses its cluster tags. DriftCTL still compares the tags on the node group itself. A changed tag can exclude one side. A filter that excludes both sides can produce a clean scan with zero resources.
 
 | Drift type | Meaning within the selected scope |
 | --- | --- |
@@ -117,13 +118,19 @@ The filter requires every requested tag on each side independently. A changed ta
 | `unmanaged` | Only the AWS inventory contains the key. Another workspace can manage it. The detector skips live-only snapshots marked `provider_managed`, such as zone apex NS and SOA records. |
 | `modified` | Both inventories contain the key and at least one supported attribute differs. |
 
-For matching keys, the detector compares top-level attributes. It ignores dictionary and list order recursively. A missing field and an explicit null value compare as equal at the top level.
+For matching keys, the detector compares top-level attributes. A missing field and an explicit null value compare as equal at the top level. The detector ignores dictionary key order and the order of collections such as security group rules. It preserves the order of ECS command arguments, placement strategies, Lambda layers and load balancer actions.
+
+For network access control lists, DriftCTL compares TCP and UDP port ranges and ICMP types and codes. It ignores those fields for rules that cover all protocols.
 
 ## Classification and recommendations
 
 The [severity rules](../src/driftctl/severity_rules.py) run in order. The first matching rule assigns `minor`, `moderate`, `severe` or `critical` and recommends an action. The engine evaluates findings only. A clean result cannot establish that the configuration is secure.
 
-For example, the critical security group rule looks for public IPv4 ingress on port 22, port 3389, all ports or all protocols. It does not test the IPv6 range `::/0`. The [coverage table](../README.md#what-a-scan-covers) lists other limits.
+DriftCTL classifies a missing resource before it evaluates live access. The report flags public access or an AdministratorAccess policy in Terraform separately before you restore a group or role. A tag change alone does not count as new public access.
+
+DriftCTL checks IAM statements for broad grants. A service wildcard such as `s3:*` alone does not trigger an administrator warning. If a wildcard grant includes a condition, DriftCTL asks for review. It cannot determine which requests satisfy the condition.
+
+The critical security group rule looks for new public IPv4 ingress on port 22, port 3389, all ports or all protocols. It does not test the IPv6 range `::/0`. The [coverage table](../README.md#what-a-scan-covers) lists other limits.
 
 The report shows the available expected and live values. For new or missing resources, one side reads `Not applicable`. The presentation layer assesses security, cost and availability separately. It uses `NOT ASSESSED` where the impact is unknown.
 
@@ -131,14 +138,18 @@ The team decides whether the observed change was intentional. DriftCTL never app
 
 ## Reports and audit evidence
 
-Each completed scan replaces its Markdown report and appends events to its audit log. Match the report's scan ID to the latest `scan` event in that log. Review the counts and any collection diagnostics before accepting a clean result.
+DriftCTL compares Lambda environment variables, ECS container settings and EventBridge targets in memory. The terminal, Markdown report and audit log show affected names and the type of change. They omit the underlying values, even when a different setting changed. Keep these files private because other fields can reveal account details and security settings.
+
+DriftCTL rejects output paths that overlap the scan inputs or each other. It prepares the report in a temporary file and replaces the previous report after the audit write succeeds. Match the report's scan ID to the latest `scan` event in that log. Review the counts and any collection diagnostics before accepting a clean result.
 
 The [audit writer](../src/driftctl/audit.py) records one JSON object per line (JSONL). It writes a scan event, one event per diagnostic and three events per finding. Those three events record the finding, severity decision and recommendation.
 
-The writer verifies the retained chain before appending events. Each new event includes the previous event's hash and its own SHA-256 hash. When it encounters older unlinked JSON events, it records their count and a hash of their contents in an anchor event.
+The writer locks the audit file while it verifies the existing events and appends new ones. If the last event lacks a line break, the writer adds one. Use separate report paths for concurrent scans.
+
+Each new event includes the previous event's hash and its own SHA-256 hash. When it encounters older unlinked JSON events, it records their count and a hash of their contents in an anchor event.
 
 > [!IMPORTANT]
-> If the audit write fails, the new report can already exist. Match the scan ID in the report to a completed run and its audit events.
+> If the audit write fails, the previous report stays in place. If the final report replacement fails, the log can contain a newer scan. Match the scan IDs before you use either file.
 >
 > Keep an independent, access-controlled copy if you need to detect loss of the file or its final entries. The local chain alone cannot establish that the retained history is complete.
 
@@ -205,6 +216,8 @@ Use these steps when adding a resource type.
 4. Add or extend severity, impact, explanation, and remediation rules.
 5. Add focused unit tests and update the least-privilege IAM policy test.
 6. Validate the path in a non-production environment and record sanitized evidence.
+
+The scanner requires Terraform JSON with `values.root_module`. It rejects unknown AWS inventory keys and incomplete ECS lookups. If an S3 encryption or public access setting lacks its parent bucket in state, the scan stops and identifies the affected resource. An empty root module and an empty AWS inventory are valid.
 
 The Terraform adapter reports unsupported managed resource types in collection diagnostics. It skips data sources. Review the diagnostics to see what the comparison covered.
 

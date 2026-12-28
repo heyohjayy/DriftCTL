@@ -6,7 +6,7 @@ import json
 from dataclasses import dataclass
 from typing import Any, Iterable
 
-from driftctl.adapters.eks import cluster_configuration, node_group_configuration
+from driftctl.adapters.dns import alias_target, record_id
 from driftctl.adapters.ecs import (
     assign_public_ip,
     auto_scaling_group_provider,
@@ -21,11 +21,17 @@ from driftctl.adapters.ecs import (
     runtime_platform,
     task_definition_ref,
 )
+from driftctl.adapters.eks import cluster_configuration, node_group_configuration
+from driftctl.adapters.inventory import terraform_root, validate_module
+from driftctl.adapters.load_balancing import is_application_target, ordered_actions
+from driftctl.adapters.network_acl import acl_entry
 from driftctl.adapters.security_group_rules import canonicalize_security_group_rules
 from driftctl.adapters.serverless import (
     eventbridge_rule_configuration,
     lambda_configuration,
 )
+from driftctl.adapters.storage import encryption_settings, public_access_block
+from driftctl.iam import normalize_policy
 from driftctl.models import CollectionDiagnostic, ResourceCategory, ResourceIdentity, ResourceSnapshot
 
 _SUPPORTED = frozenset({
@@ -47,13 +53,20 @@ class TerraformStateAdaptation:
     snapshots: list[ResourceSnapshot]
     diagnostics: tuple[CollectionDiagnostic, ...]
 
+    def require_complete(self) -> None:
+        incomplete = [f"{d.resource_address}: {d.message}" for d in self.diagnostics if d.incomplete]
+        if incomplete:
+            raise ValueError("Incomplete Terraform inventory. " + " ".join(incomplete))
+
 
 def adapt_terraform_state(payload: dict[str, Any]) -> list[ResourceSnapshot]:
-    return adapt_terraform_state_with_diagnostics(payload).snapshots
+    adaptation = adapt_terraform_state_with_diagnostics(payload)
+    adaptation.require_complete()
+    return adaptation.snapshots
 
 
 def adapt_terraform_state_with_diagnostics(payload: dict[str, Any]) -> TerraformStateAdaptation:
-    resources = list(_walk(payload.get("values", {}).get("root_module", {})))
+    resources = list(_walk(terraform_root(payload)))
     diagnostics = [CollectionDiagnostic("terraform_state", f"Skipped unsupported Terraform resource type: {r.get('type') or 'unknown'}.", r.get("address")) for r in resources if r.get("mode") == "managed" and r.get("type") not in _SUPPORTED]
     companions, child_diagnostics = _companions(resources)
     diagnostics.extend(child_diagnostics)
@@ -63,8 +76,16 @@ def adapt_terraform_state_with_diagnostics(payload: dict[str, Any]) -> Terraform
     load_balancers = {v.get("arn"): _named(v, r) for r in resources if r.get("mode") == "managed" and r.get("type") in {"aws_lb", "aws_alb"} and _is_application_lb(v := r.get("values", {}))}
     load_balancer_tags = {v.get("arn"): v.get("tags", {}) for r in resources if r.get("mode") == "managed" and r.get("type") in {"aws_lb", "aws_alb"} and _is_application_lb(v := r.get("values", {}))}
     target_groups = {v.get("arn"): _named(v, r) for r in resources if r.get("mode") == "managed" and r.get("type") == "aws_lb_target_group" if (v := r.get("values", {}))}
-    listeners = {v.get("arn"): _listener_name(v, load_balancers) for r in resources if r.get("mode") == "managed" and r.get("type") == "aws_lb_listener" if (v := r.get("values", {}))}
+    listeners = {
+        v.get("arn"): _listener_name(v, load_balancers) for r in resources
+        if r.get("mode") == "managed" and r.get("type") == "aws_lb_listener"
+        if (v := r["values"]).get("load_balancer_arn") in load_balancers
+    }
     listener_tags = {v.get("arn"): load_balancer_tags.get(v.get("load_balancer_arn"), {}) for r in resources if r.get("mode") == "managed" and r.get("type") == "aws_lb_listener" if (v := r.get("values", {}))}
+    eks_tags = {
+        r["values"].get("name") or r["name"]: r["values"]["tags"]
+        for r in resources if r.get("mode") == "managed" and r.get("type") == "aws_eks_cluster"
+    }
     ecs_clusters, ecs_cluster_tags = _ecs_cluster_maps(resources)
     ecs_cluster_capacity, ecs_capacity_diagnostics = _ecs_cluster_capacity_config(resources, ecs_clusters)
     diagnostics.extend(ecs_capacity_diagnostics)
@@ -91,8 +112,16 @@ def adapt_terraform_state_with_diagnostics(payload: dict[str, Any]) -> Terraform
         elif kind in {"aws_lb", "aws_alb"}:
             if _is_application_lb(values): snapshots.append(_load_balancer(resource, values))
             else: diagnostics.append(CollectionDiagnostic("terraform_state", "Skipped non-Application Load Balancer resource.", resource.get("address")))
-        elif kind == "aws_lb_target_group": snapshots.append(_target_group(resource, values))
-        elif kind == "aws_lb_listener": snapshots.append(_listener(resource, values, load_balancers, load_balancer_tags, target_groups))
+        elif kind == "aws_lb_target_group":
+            if is_application_target(values.get("protocol"), values.get("load_balancer_arns")):
+                snapshots.append(_target_group(resource, values))
+            else:
+                diagnostics.append(CollectionDiagnostic("terraform_state", "Skipped non-Application Load Balancer target group.", resource.get("address")))
+        elif kind == "aws_lb_listener":
+            if values.get("load_balancer_arn") in load_balancers:
+                snapshots.append(_listener(resource, values, load_balancers, load_balancer_tags, target_groups))
+            else:
+                diagnostics.append(CollectionDiagnostic("terraform_state", "Skipped listener without a supported load balancer in this state.", resource.get("address")))
         elif kind == "aws_lb_listener_rule":
             listener = listeners.get(values.get("listener_arn"))
             if listener: snapshots.append(_listener_rule(resource, values, listener, listener_tags.get(values.get("listener_arn"), {}), target_groups))
@@ -107,7 +136,7 @@ def adapt_terraform_state_with_diagnostics(payload: dict[str, Any]) -> Terraform
         elif kind == "aws_cloudwatch_log_group": snapshots.append(_log_group(resource, values))
         elif kind == "aws_lambda_function": snapshots.append(_lambda_function(resource, values))
         elif kind == "aws_eks_cluster": snapshots.append(_eks_cluster(resource, values))
-        elif kind == "aws_eks_node_group": snapshots.append(_eks_node_group(resource, values))
+        elif kind == "aws_eks_node_group": snapshots.append(_eks_node_group(resource, values, eks_tags))
         elif kind == "aws_cloudwatch_event_rule":
             if values.get("schedule_expression"):
                 key = (
@@ -166,7 +195,12 @@ def _eventbridge_targets_by_rule(
 
 
 def _walk(module: dict[str, Any]) -> Iterable[dict[str, Any]]:
-    yield from module.get("resources", [])
+    validate_module(module)
+    for resource in module.get("resources", []):
+        values = resource.get("values") or {}
+        # tags_all includes provider defaults. Keep the original state untouched.
+        tags = values.get("tags_all") or values.get("tags") or {}
+        yield {**resource, "values": {**values, "tags": tags}}
     for child in module.get("child_modules", []): yield from _walk(child)
 
 
@@ -174,6 +208,10 @@ def _companions(resources: list[dict[str, Any]]) -> tuple[dict[str, dict[str, An
     out = {"bucket": {}, "sg": {}, "rt": {}, "acl": {}, "role": {}}
     diagnostics: list[CollectionDiagnostic] = []
     parents = {
+        "bucket": {
+            r["values"].get("bucket") or r["values"].get("id")
+            for r in resources if r.get("mode") == "managed" and r.get("type") == "aws_s3_bucket"
+        },
         "sg": {r.get("values", {}).get("id") for r in resources if r.get("mode") == "managed" and r.get("type") == "aws_security_group"},
         "rt": {r.get("values", {}).get("id") for r in resources if r.get("mode") == "managed" and r.get("type") == "aws_route_table"},
         "acl": {r.get("values", {}).get("id") for r in resources if r.get("mode") == "managed" and r.get("type") == "aws_network_acl"},
@@ -182,23 +220,32 @@ def _companions(resources: list[dict[str, Any]]) -> tuple[dict[str, dict[str, An
     for r in resources:
         if r.get("mode") != "managed": continue
         kind, v = r.get("type"), r.get("values", {})
-        if kind == "aws_s3_bucket_public_access_block" and v.get("bucket"):
-            out["bucket"].setdefault(v["bucket"], {})["public_access_block"] = {k: bool(v.get(k)) for k in ("block_public_acls", "ignore_public_acls", "block_public_policy", "restrict_public_buckets")}
-        elif kind == "aws_s3_bucket_server_side_encryption_configuration" and v.get("bucket"):
-            out["bucket"].setdefault(v["bucket"], {})["encryption"] = ((v.get("rule") or [{}])[0]).get("apply_server_side_encryption_by_default", {})
+        if kind in {"aws_s3_bucket_public_access_block", "aws_s3_bucket_server_side_encryption_configuration"}:
+            if not v.get("bucket") or v["bucket"] not in parents["bucket"]:
+                diagnostics.append(CollectionDiagnostic(
+                    "terraform_state", "Skipped S3 settings because the parent bucket is missing from this state.",
+                    r.get("address") or kind, incomplete=True,
+                ))
+                continue
+        if kind == "aws_s3_bucket_public_access_block":
+            out["bucket"].setdefault(v["bucket"], {})["public_access_block"] = public_access_block(v)
+        elif kind == "aws_s3_bucket_server_side_encryption_configuration":
+            rule = _first(v.get("rule"))
+            settings = _first(rule.get("apply_server_side_encryption_by_default"))
+            out["bucket"].setdefault(v["bucket"], {})["encryption"] = encryption_settings(settings)
         elif kind in {"aws_vpc_security_group_ingress_rule", "aws_vpc_security_group_egress_rule"}:
             _attach(out["sg"], parents["sg"], v.get("security_group_id"), "ingress" if kind.endswith("ingress_rule") else "egress", _sg_rule(v), diagnostics, r, "security-group rule")
         elif kind in {"aws_route", "aws_route_table_association"}:
             pid = v.get("route_table_id"); child = "routes" if kind == "aws_route" else "associations"; value = _route(v) if kind == "aws_route" else {"subnet_id": v.get("subnet_id")}
             _attach(out["rt"], parents["rt"], pid, child, value, diagnostics, r, "route-table child")
         elif kind in {"aws_network_acl_rule", "aws_network_acl_association"}:
-            pid = v.get("network_acl_id"); child = "entries" if kind == "aws_network_acl_rule" else "associations"; value = _acl_entry(v) if kind == "aws_network_acl_rule" else {"subnet_id": v.get("subnet_id")}
+            pid = v.get("network_acl_id"); child = "entries" if kind == "aws_network_acl_rule" else "associations"; value = acl_entry(v) if kind == "aws_network_acl_rule" else {"subnet_id": v.get("subnet_id")}
             _attach(out["acl"], parents["acl"], pid, child, value, diagnostics, r, "network-ACL child")
         elif kind in {"aws_iam_role_policy_attachment", "aws_iam_role_policy"}:
             role = v.get("role")
             if role not in parents["role"]: diagnostics.append(CollectionDiagnostic("terraform_state", "Skipped IAM role policy child because its parent role is not supported in this state.", r.get("address"))); continue
             parent = out["role"].setdefault(role, {"managed": [], "inline": []})
-            (parent["managed"] if kind.endswith("attachment") else parent["inline"]).append(v.get("policy_arn") if kind.endswith("attachment") else {"name": v.get("name"), "document": _json(v.get("policy"))})
+            (parent["managed"] if kind.endswith("attachment") else parent["inline"]).append(v.get("policy_arn") if kind.endswith("attachment") else {"name": v.get("name"), "document": normalize_policy(v.get("policy"))})
     return out, diagnostics
 
 
@@ -208,37 +255,66 @@ def _attach(store: dict[str, Any], parents: set[Any], parent: Any, child: str, v
 
 
 def _security_group(r: dict[str, Any], v: dict[str, Any], c: dict[str, Any]) -> ResourceSnapshot:
-    ingress = [_sg_rule(x) for x in v.get("ingress", [])] + c.get("ingress", []); egress = [_sg_rule(x) for x in v.get("egress", [])] + c.get("egress", [])
-    return ResourceSnapshot(ResourceIdentity("aws", "security_group", v.get("name") or v.get("group_name") or v.get("id") or r["name"]), ResourceCategory.NETWORKING, {"vpc_id": v.get("vpc_id"), "ingress": canonicalize_security_group_rules(ingress), "egress": canonicalize_security_group_rules(egress), "tags": v.get("tags", {})}, r.get("address"))
+    ingress = [_sg_rule(x, v.get("id")) for x in v.get("ingress") or []] + c.get("ingress", [])
+    egress = [_sg_rule(x, v.get("id")) for x in v.get("egress") or []] + c.get("egress", [])
+    return ResourceSnapshot(ResourceIdentity("aws", "security_group", v.get("name") or v.get("group_name") or v.get("id") or r["name"], v.get("id")), ResourceCategory.NETWORKING, {"vpc_id": v.get("vpc_id"), "ingress": canonicalize_security_group_rules(ingress), "egress": canonicalize_security_group_rules(egress), "tags": v.get("tags", {})}, r.get("address"))
 
 
-def _sg_rule(v: dict[str, Any]) -> dict[str, Any]:
-    return {"from_port": v.get("from_port"), "to_port": v.get("to_port"), "protocol": v.get("ip_protocol", v.get("protocol")), "cidr_blocks": sorted((v.get("cidr_blocks") or []) + ([v["cidr_ipv4"]] if v.get("cidr_ipv4") else [])), "ipv6_cidr_blocks": sorted((v.get("ipv6_cidr_blocks") or []) + ([v["cidr_ipv6"]] if v.get("cidr_ipv6") else [])), "prefix_list_ids": sorted((v.get("prefix_list_ids") or []) + ([v["prefix_list_id"]] if v.get("prefix_list_id") else [])), "security_group_ids": sorted((v.get("security_groups") or []) + ([v["referenced_security_group_id"]] if v.get("referenced_security_group_id") else []))}
+def _sg_rule(v: dict[str, Any], group_id: str | None = None) -> dict[str, Any]:
+    groups = list(v.get("security_groups") or [])
+    if v.get("referenced_security_group_id"):
+        groups.append(v["referenced_security_group_id"])
+    if group_id and v.get("self"):
+        groups.append(group_id)
+    return {
+        "from_port": v.get("from_port"), "to_port": v.get("to_port"),
+        "protocol": v.get("ip_protocol", v.get("protocol")),
+        "cidr_blocks": sorted((v.get("cidr_blocks") or []) + ([v["cidr_ipv4"]] if v.get("cidr_ipv4") else [])),
+        "ipv6_cidr_blocks": sorted((v.get("ipv6_cidr_blocks") or []) + ([v["cidr_ipv6"]] if v.get("cidr_ipv6") else [])),
+        "prefix_list_ids": sorted((v.get("prefix_list_ids") or []) + ([v["prefix_list_id"]] if v.get("prefix_list_id") else [])),
+        "security_group_ids": sorted(groups),
+    }
 
 
-def _network(r: dict[str, Any], v: dict[str, Any], kind: str, attrs: dict[str, Any]) -> ResourceSnapshot: return ResourceSnapshot(ResourceIdentity("aws", kind, v.get("tags", {}).get("Name") or v.get("id") or r["name"]), ResourceCategory.NETWORKING, attrs, r.get("address"))
+def _network(r: dict[str, Any], v: dict[str, Any], kind: str, attrs: dict[str, Any]) -> ResourceSnapshot: return ResourceSnapshot(ResourceIdentity("aws", kind, v.get("tags", {}).get("Name") or v.get("id") or r["name"], v.get("id")), ResourceCategory.NETWORKING, attrs, r.get("address"))
 
 def _route_table(r: dict[str, Any], v: dict[str, Any], c: dict[str, Any]) -> ResourceSnapshot:
     routes = [_route(x) for x in v.get("route", [])] + c.get("routes", []); routes = _deduplicate([route for route in routes if route.get("target") != "local"]); return _network(r, v, "route_table", {"vpc_id": v.get("vpc_id"), "routes": sorted(routes, key=repr), "associations": sorted(c.get("associations", []), key=repr), "tags": v.get("tags", {})})
 
 def _route(v: dict[str, Any]) -> dict[str, Any]:
-    target = next((v.get(k) for k in ("gateway_id", "nat_gateway_id", "transit_gateway_id", "vpc_peering_connection_id", "network_interface_id", "instance_id") if v.get(k)), None); return {"destination_ipv4": _none_if_blank(v.get("destination_cidr_block") or v.get("cidr_block")), "destination_ipv6": _none_if_blank(v.get("destination_ipv6_cidr_block")), "target": target, "target_type": "internet_gateway" if target and str(target).startswith("igw-") else None}
+    targets = ("gateway_id", "nat_gateway_id", "transit_gateway_id",
+               "vpc_peering_connection_id", "network_interface_id", "instance_id")
+    target = next((v[k] for k in targets if v.get(k)), None)
+    return {
+        "destination_ipv4": _none_if_blank(v.get("destination_cidr_block") or v.get("cidr_block")),
+        "destination_ipv6": _none_if_blank(v.get("destination_ipv6_cidr_block") or v.get("ipv6_cidr_block")),
+        "target": target,
+        "target_type": "internet_gateway" if target and str(target).startswith("igw-") else None,
+    }
+
 
 def _nacl(r: dict[str, Any], v: dict[str, Any], c: dict[str, Any]) -> ResourceSnapshot:
-    entries = [_acl_entry(x) for x in v.get("ingress", [])] + [_acl_entry({**x, "egress": True}) for x in v.get("egress", [])] + c.get("entries", []); return _network(r, v, "network_acl", {"vpc_id": v.get("vpc_id"), "entries": sorted(_deduplicate(entries), key=repr), "associations": sorted(c.get("associations", []), key=repr), "tags": v.get("tags", {})})
+    entries = [acl_entry(x) for x in v.get("ingress") or []]
+    entries += [acl_entry({**x, "egress": True}) for x in v.get("egress") or []]
+    entries += c.get("entries", [])
+    associations = [{"subnet_id": sid} for sid in v.get("subnet_ids") or []]
+    associations += c.get("associations", [])
+    return _network(r, v, "network_acl", {
+        "vpc_id": v.get("vpc_id"), "entries": sorted(_deduplicate(entries), key=repr),
+        "associations": sorted(_deduplicate(associations), key=repr), "tags": v.get("tags", {}),
+    })
 
-def _acl_entry(v: dict[str, Any]) -> dict[str, Any]: return {"egress": bool(v.get("egress")), "rule_number": v.get("rule_no", v.get("rule_number")), "protocol": str(v.get("protocol")), "action": v.get("rule_action", v.get("action")), "cidr_block": _none_if_blank(v.get("cidr_block")), "ipv6_cidr_block": _none_if_blank(v.get("ipv6_cidr_block"))}
 
 def _role(r: dict[str, Any], v: dict[str, Any], c: dict[str, Any]) -> ResourceSnapshot:
     inline = [
-        {"name": x.get("name"), "document": _json(x.get("policy"))}
+        {"name": x.get("name"), "document": normalize_policy(x.get("policy"))}
         for x in v.get("inline_policy", [])
     ] + c.get("inline", [])
     return ResourceSnapshot(
-        ResourceIdentity("aws", "iam_role", v.get("name") or r["name"]),
+        ResourceIdentity("aws", "iam_role", v.get("name") or r["name"], v.get("unique_id")),
         ResourceCategory.IAM,
         {
-            "trust_policy": _json(v.get("assume_role_policy")),
+            "trust_policy": normalize_policy(v.get("assume_role_policy")),
             "managed_policy_arns": sorted(set(
                 (v.get("managed_policy_arns") or [])
                 + [x for x in c.get("managed", []) if x]
@@ -249,19 +325,34 @@ def _role(r: dict[str, Any], v: dict[str, Any], c: dict[str, Any]) -> ResourceSn
         r.get("address"),
     )
 
-def _profile(r: dict[str, Any], v: dict[str, Any]) -> ResourceSnapshot: return ResourceSnapshot(ResourceIdentity("aws", "iam_instance_profile", v.get("name") or r["name"]), ResourceCategory.IAM, {"roles": sorted([v["role"]] if v.get("role") else v.get("roles", [])), "tags": v.get("tags", {})}, r.get("address"))
-def _zone(r: dict[str, Any], v: dict[str, Any]) -> ResourceSnapshot: return ResourceSnapshot(ResourceIdentity("aws", "route53_hosted_zone", _zone_name(v)), ResourceCategory.OTHER, {"private_zone": bool(v.get("private_zone")) or bool(v.get("vpc")), "tags": v.get("tags", {})}, r.get("address"))
+def _profile(r: dict[str, Any], v: dict[str, Any]) -> ResourceSnapshot: return ResourceSnapshot(ResourceIdentity("aws", "iam_instance_profile", v.get("name") or r["name"], v.get("unique_id")), ResourceCategory.IAM, {"roles": sorted([v["role"]] if v.get("role") else v.get("roles", [])), "tags": v.get("tags", {})}, r.get("address"))
+def _zone(r: dict[str, Any], v: dict[str, Any]) -> ResourceSnapshot: return ResourceSnapshot(ResourceIdentity("aws", "route53_hosted_zone", _zone_name(v), v.get("zone_id") or v.get("id")), ResourceCategory.OTHER, {"private_zone": bool(v.get("private_zone")) or bool(v.get("vpc")), "tags": v.get("tags", {})}, r.get("address"))
 def _record(r: dict[str, Any], v: dict[str, Any], zone: str, tags: dict[str, str]) -> ResourceSnapshot:
-    name, typ = str(v.get("name", "")).rstrip("."), v.get("type"); return ResourceSnapshot(ResourceIdentity("aws", "route53_record", f"{zone}|{name}|{typ}"), ResourceCategory.OTHER, {"zone": zone, "name": name, "type": typ, "ttl": v.get("ttl"), "records": sorted(v.get("records", [])), "alias": v.get("alias") or [], "tags": tags}, r.get("address"))
+    name, typ = str(v.get("name", "")).rstrip("."), v.get("type")
+    alias = alias_target(_first(v.get("alias")))
+    identity = record_id(v.get("zone_id"), name, typ, v.get("set_identifier"))
+    return ResourceSnapshot(
+        ResourceIdentity("aws", "route53_record", f"{zone}|{name}|{typ}", identity),
+        ResourceCategory.OTHER,
+        {"zone": zone, "name": name, "type": typ, "ttl": None if alias else v.get("ttl"),
+         "records": sorted(v.get("records") or []), "alias": alias, "tags": tags},
+        r.get("address"),
+    )
+
 def _zone_name(v: dict[str, Any]) -> str: return str(v.get("name") or v.get("id") or "").rstrip(".")
-def _json(value: Any) -> Any:
-    if isinstance(value, str):
-        try: return json.loads(value)
-        except json.JSONDecodeError: return value
-    return value or {}
 def _none_if_blank(value: Any) -> Any: return None if value in (None, "") else value
-def _s3(r: dict[str, Any], v: dict[str, Any], c: dict[str, Any]) -> ResourceSnapshot: return ResourceSnapshot(ResourceIdentity("aws", "s3_bucket", v.get("bucket") or r["name"]), ResourceCategory.STORAGE, {"bucket": v.get("bucket") or v.get("id"), "tags": v.get("tags", {}), "public_access_block": c.get("public_access_block", {}), "encryption": c.get("encryption", {})}, r.get("address"))
-def _instance(r: dict[str, Any], v: dict[str, Any]) -> ResourceSnapshot: return ResourceSnapshot(ResourceIdentity("aws", "instance", v.get("tags", {}).get("Name") or v.get("id") or r["name"]), ResourceCategory.COMPUTE, {"instance_type": v.get("instance_type"), "ami": v.get("ami"), "subnet_id": v.get("subnet_id"), "associate_public_ip_address": bool(v.get("associate_public_ip_address")), "security_group_ids": sorted(v.get("vpc_security_group_ids", [])), "tags": v.get("tags", {})}, r.get("address"))
+def _s3(r: dict[str, Any], v: dict[str, Any], c: dict[str, Any]) -> ResourceSnapshot:
+    name = v.get("bucket") or v.get("id") or r["name"]
+    return ResourceSnapshot(
+        ResourceIdentity("aws", "s3_bucket", name), ResourceCategory.STORAGE,
+        {"bucket": name, "tags": v.get("tags", {}),
+         "public_access_block": c.get("public_access_block") or public_access_block({}),
+         "encryption": c.get("encryption", {})},
+        r.get("address"),
+    )
+
+
+def _instance(r: dict[str, Any], v: dict[str, Any]) -> ResourceSnapshot: return ResourceSnapshot(ResourceIdentity("aws", "instance", v.get("tags", {}).get("Name") or v.get("id") or r["name"], v.get("id")), ResourceCategory.COMPUTE, {"instance_type": v.get("instance_type"), "ami": v.get("ami"), "subnet_id": v.get("subnet_id"), "associate_public_ip_address": bool(v.get("associate_public_ip_address")), "security_group_ids": sorted(v.get("vpc_security_group_ids", [])), "tags": v.get("tags", {})}, r.get("address"))
 
 
 def _ecs_cluster_maps(resources: list[dict[str, Any]]) -> tuple[dict[str, str], dict[str, dict[str, str]]]:
@@ -433,7 +524,7 @@ def _log_group(r: dict[str, Any], v: dict[str, Any]) -> ResourceSnapshot:
         ResourceIdentity("aws", "cloudwatch_log_group", v.get("name") or r["name"]),
         ResourceCategory.OTHER,
         {
-            "retention_in_days": v.get("retention_in_days"),
+            "retention_in_days": v.get("retention_in_days") or None,
             "kms_key_id": _none_if_blank(v.get("kms_key_id")),
             "log_group_class": v.get("log_group_class") or "STANDARD",
             "tags": v.get("tags", {}),
@@ -483,7 +574,7 @@ def _eks_cluster(r: dict[str, Any], v: dict[str, Any]) -> ResourceSnapshot:
     )
 
 
-def _eks_node_group(r: dict[str, Any], v: dict[str, Any]) -> ResourceSnapshot:
+def _eks_node_group(r: dict[str, Any], v: dict[str, Any], cluster_tags: dict[str, dict[str, str]]) -> ResourceSnapshot:
     cluster = v.get("cluster_name") or "unknown"
     name = v.get("node_group_name") or r["name"]
     attributes = node_group_configuration(v)
@@ -493,6 +584,7 @@ def _eks_node_group(r: dict[str, Any], v: dict[str, Any]) -> ResourceSnapshot:
         ResourceCategory.COMPUTE,
         attributes,
         r.get("address"),
+        scope_tags=attributes["tags"] or cluster_tags.get(cluster),
     )
 
 
@@ -508,23 +600,59 @@ def _string_or_none(value: Any) -> str | None:
 def _named(v: dict[str, Any], r: dict[str, Any]) -> str: return v.get("tags", {}).get("Name") or v.get("name") or v.get("id") or r["name"]
 def _is_application_lb(v: dict[str, Any]) -> bool: return v.get("load_balancer_type", "application") == "application"
 def _nat_gateway(r: dict[str, Any], v: dict[str, Any], subnets: dict[str, Any]) -> ResourceSnapshot:
-    subnet = v.get("subnet_id"); return ResourceSnapshot(ResourceIdentity("aws", "nat_gateway", _named(v, r)), ResourceCategory.NETWORKING, {"subnet_id": subnet, "vpc_id": v.get("vpc_id") or subnets.get(subnet), "allocation_ids": sorted([v["allocation_id"]] if v.get("allocation_id") else []), "connectivity_type": v.get("connectivity_type") or "public", "state": v.get("state") or "available", "tags": v.get("tags", {})}, r.get("address"))
+    subnet = v.get("subnet_id"); return ResourceSnapshot(ResourceIdentity("aws", "nat_gateway", _named(v, r), v.get("id")), ResourceCategory.NETWORKING, {"subnet_id": subnet, "vpc_id": v.get("vpc_id") or subnets.get(subnet), "allocation_ids": sorted([v["allocation_id"]] if v.get("allocation_id") else []), "connectivity_type": v.get("connectivity_type") or "public", "state": v.get("state") or "available", "tags": v.get("tags", {})}, r.get("address"))
 def _load_balancer(r: dict[str, Any], v: dict[str, Any]) -> ResourceSnapshot:
     subnet_ids = list(v.get("subnets", [])) + [item.get("subnet_id") for item in v.get("subnet_mapping", []) if item.get("subnet_id")]
-    return ResourceSnapshot(ResourceIdentity("aws", "application_load_balancer", _named(v, r)), ResourceCategory.NETWORKING, {"scheme": v.get("internal") and "internal" or "internet-facing", "ip_address_type": v.get("ip_address_type") or "ipv4", "subnet_ids": sorted(set(subnet_ids)), "security_group_ids": sorted(v.get("security_groups", [])), "tags": v.get("tags", {})}, r.get("address"))
+    return ResourceSnapshot(ResourceIdentity("aws", "application_load_balancer", _named(v, r), v.get("arn")), ResourceCategory.NETWORKING, {"scheme": v.get("internal") and "internal" or "internet-facing", "ip_address_type": v.get("ip_address_type") or "ipv4", "subnet_ids": sorted(set(subnet_ids)), "security_group_ids": sorted(v.get("security_groups", [])), "tags": v.get("tags", {})}, r.get("address"))
 def _target_group(r: dict[str, Any], v: dict[str, Any]) -> ResourceSnapshot:
-    health = v.get("health_check", [{}]); health = health[0] if isinstance(health, list) and health else {}; return ResourceSnapshot(ResourceIdentity("aws", "target_group", _named(v, r)), ResourceCategory.NETWORKING, {"vpc_id": v.get("vpc_id"), "protocol": v.get("protocol"), "port": v.get("port"), "target_type": v.get("target_type") or "instance", "health_check": _health_check(health), "tags": v.get("tags", {})}, r.get("address"))
+    health = v.get("health_check", [{}]); health = health[0] if isinstance(health, list) and health else {}; return ResourceSnapshot(ResourceIdentity("aws", "target_group", _named(v, r), v.get("arn")), ResourceCategory.NETWORKING, {"vpc_id": v.get("vpc_id"), "protocol": v.get("protocol"), "port": v.get("port"), "target_type": v.get("target_type") or "instance", "health_check": _health_check(health), "tags": v.get("tags", {})}, r.get("address"))
 def _listener_name(v: dict[str, Any], load_balancers: dict[str, str]) -> str:
     return f"{load_balancers.get(v.get('load_balancer_arn'), v.get('load_balancer_arn', 'unknown'))}|{v.get('protocol')}|{v.get('port')}"
 def _listener(r: dict[str, Any], v: dict[str, Any], load_balancers: dict[str, str], load_balancer_tags: dict[str, dict[str, str]], target_groups: dict[str, str]) -> ResourceSnapshot:
-    lb_arn = v.get("load_balancer_arn"); lb_name = load_balancers.get(lb_arn, lb_arn or "unknown"); return ResourceSnapshot(ResourceIdentity("aws", "load_balancer_listener", f"{lb_name}|{v.get('protocol')}|{v.get('port')}"), ResourceCategory.NETWORKING, {"load_balancer": lb_name, "protocol": v.get("protocol"), "port": v.get("port"), "ssl_policy": _none_if_blank(v.get("ssl_policy")), "certificate_arn": _none_if_blank(v.get("certificate_arn")), "default_actions": _actions(v.get("default_action", []), target_groups), "tags": v.get("tags", {}) or load_balancer_tags.get(lb_arn, {})}, r.get("address"))
+    lb_arn = v.get("load_balancer_arn"); lb_name = load_balancers.get(lb_arn, lb_arn or "unknown"); return ResourceSnapshot(ResourceIdentity("aws", "load_balancer_listener", f"{lb_name}|{v.get('protocol')}|{v.get('port')}", v.get("arn")), ResourceCategory.NETWORKING, {"load_balancer": lb_name, "protocol": v.get("protocol"), "port": v.get("port"), "ssl_policy": _none_if_blank(v.get("ssl_policy")), "certificate_arn": _none_if_blank(v.get("certificate_arn")), "default_actions": _actions(v.get("default_action", []), target_groups), "tags": v.get("tags", {}) or load_balancer_tags.get(lb_arn, {})}, r.get("address"))
 def _listener_rule(r: dict[str, Any], v: dict[str, Any], listener: str, inherited_tags: dict[str, str], target_groups: dict[str, str]) -> ResourceSnapshot:
-    return ResourceSnapshot(ResourceIdentity("aws", "load_balancer_listener_rule", f"{listener}|{v.get('priority')}"), ResourceCategory.NETWORKING, {"listener": listener, "priority": str(v.get("priority")), "conditions": _conditions(v.get("condition", [])), "actions": _actions(v.get("action", []), target_groups), "tags": v.get("tags", {}) or inherited_tags}, r.get("address"))
+    return ResourceSnapshot(ResourceIdentity("aws", "load_balancer_listener_rule", f"{listener}|{v.get('priority')}", v.get("arn")), ResourceCategory.NETWORKING, {"listener": listener, "priority": str(v.get("priority")), "conditions": _conditions(v.get("condition", [])), "actions": _actions(v.get("action", []), target_groups), "tags": v.get("tags", {}) or inherited_tags}, r.get("address"))
 def _db_instance(r: dict[str, Any], v: dict[str, Any]) -> ResourceSnapshot:
-    return ResourceSnapshot(ResourceIdentity("aws", "rds_db_instance", _named(v, r)), ResourceCategory.DATABASE, {"engine": v.get("engine"), "engine_version": v.get("engine_version"), "instance_class": v.get("instance_class"), "allocated_storage": v.get("allocated_storage"), "storage_type": v.get("storage_type"), "storage_encrypted": bool(v.get("storage_encrypted")), "publicly_accessible": bool(v.get("publicly_accessible")), "vpc_security_group_ids": sorted(v.get("vpc_security_group_ids", [])), "db_subnet_group_name": v.get("db_subnet_group_name"), "backup_retention_period": v.get("backup_retention_period"), "deletion_protection": bool(v.get("deletion_protection")), "multi_az": bool(v.get("multi_az")), "port": v.get("port"), "copy_tags_to_snapshot": bool(v.get("copy_tags_to_snapshot")), "tags": v.get("tags", {})}, r.get("address"))
+    identifier = v.get("identifier") or v.get("id") or r["name"]
+    name = v.get("tags", {}).get("Name") or identifier
+    return ResourceSnapshot(
+        ResourceIdentity("aws", "rds_db_instance", name, v.get("resource_id") or v.get("id")),
+        ResourceCategory.DATABASE,
+        {
+            "identifier": identifier,
+            "engine": v.get("engine"),
+            "engine_version": v.get("engine_version"),
+            "instance_class": v.get("instance_class"),
+            "allocated_storage": v.get("allocated_storage"),
+            "storage_type": v.get("storage_type"),
+            "storage_encrypted": bool(v.get("storage_encrypted")),
+            "publicly_accessible": bool(v.get("publicly_accessible")),
+            "vpc_security_group_ids": sorted(v.get("vpc_security_group_ids", [])),
+            "db_subnet_group_name": v.get("db_subnet_group_name"),
+            "backup_retention_period": v.get("backup_retention_period"),
+            "deletion_protection": bool(v.get("deletion_protection")),
+            "multi_az": bool(v.get("multi_az")),
+            "port": v.get("port"),
+            "copy_tags_to_snapshot": bool(v.get("copy_tags_to_snapshot")),
+            "tags": v.get("tags", {}),
+        },
+        r.get("address"),
+    )
+
+
 def _health_check(v: dict[str, Any]) -> dict[str, Any]: return {"enabled": bool(v.get("enabled", True)), "protocol": v.get("protocol"), "port": v.get("port"), "path": v.get("path"), "interval": v.get("interval"), "timeout": v.get("timeout"), "healthy_threshold": v.get("healthy_threshold"), "unhealthy_threshold": v.get("unhealthy_threshold"), "matcher": v.get("matcher")}
 def _actions(actions: list[dict[str, Any]], target_groups: dict[str, str]) -> list[dict[str, Any]]:
-    return sorted([{"type": action.get("type"), "target_groups": _forward_tf(action, target_groups), "redirect": _redirect_tf(action.get("redirect")), "fixed_response": _fixed_response_tf(action.get("fixed_response"))} for action in actions], key=repr)
+    return [
+        {
+            "type": action.get("type"),
+            "target_groups": _forward_tf(action, target_groups),
+            "redirect": _redirect_tf(action.get("redirect")),
+            "fixed_response": _fixed_response_tf(action.get("fixed_response")),
+        }
+        for action in ordered_actions(actions)
+    ]
+
+
 def _conditions(conditions: list[dict[str, Any]]) -> list[dict[str, Any]]:
     values = []
     for item in conditions:

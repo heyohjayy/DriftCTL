@@ -158,3 +158,14 @@ def test_deleted_live_nat_gateway_is_not_unmanaged_when_terraform_does_not_expec
     live = {"NatGateways": [{"NatGatewayId": "nat-deleted", "State": "deleted", "SubnetId": "subnet-1", "VpcId": "vpc-1", "Tags": [{"Key": "Project", "Value": "Test"}]}]}
 
     assert detect_drift([], adapt_boto3_inventory(live)) == []
+
+
+def test_listener_certificate_does_not_require_is_default():
+    live = _live()
+    cert = live["Listeners"][LB_ARN][0]["Certificates"][0]
+    del cert["IsDefault"]
+    state = adapt_terraform_state_with_diagnostics(_state()).snapshots
+    assert detect_drift(state, adapt_boto3_inventory(live)) == []
+    cert["CertificateArn"] = "other"
+    finding, = detect_drift(state, adapt_boto3_inventory(live))
+    assert set(finding.changes) == {"certificate_arn"}

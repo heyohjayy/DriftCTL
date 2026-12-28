@@ -7,6 +7,9 @@ from typing import Any
 
 def lambda_configuration(values: dict[str, Any]) -> dict[str, Any]:
     environment = _first(values.get("environment", values.get("Environment")))
+    variables = environment.get("variables", environment.get("Variables", {}))
+    if not isinstance(variables, dict) or environment.get("Error"):
+        raise ValueError("Incomplete Lambda environment. Check access and supply a variables object.")
     tracing = _first(values.get("tracing_config", values.get("TracingConfig")))
     ephemeral = _first(values.get("ephemeral_storage", values.get("EphemeralStorage")))
     vpc = _first(values.get("vpc_config", values.get("VpcConfig")))
@@ -26,9 +29,7 @@ def lambda_configuration(values: dict[str, Any]) -> dict[str, Any]:
             values.get("architectures", values.get("Architectures", ["x86_64"]))
         ),
         "reserved_concurrent_executions": -1 if concurrency is None else concurrency,
-        "environment": dict(
-            sorted(environment.get("variables", environment.get("Variables", {})).items())
-        ),
+        "environment": dict(sorted(variables.items())),
         "tracing_mode": tracing.get("mode", tracing.get("Mode", "PassThrough")),
         "ephemeral_storage_gib": ephemeral.get("size", ephemeral.get("Size", 512)),
         "vpc_config": {
@@ -40,7 +41,7 @@ def lambda_configuration(values: dict[str, Any]) -> dict[str, Any]:
         "dead_letter_target_arn": _none_if_blank(
             dead_letter.get("target_arn", dead_letter.get("TargetArn"))
         ),
-        "layers": sorted(_layer_arns(values.get("layers", values.get("Layers", [])))),
+        "layers": _layer_arns(values.get("layers", values.get("Layers", []))),
         "kms_key_arn": _none_if_blank(values.get("kms_key_arn", values.get("KMSKeyArn"))),
         "description": _none_if_blank(values.get("description", values.get("Description"))),
     }

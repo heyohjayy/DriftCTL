@@ -16,7 +16,9 @@ def load_terraform_state(terraform_dir: Path, terraform_binary: str = "terraform
     """Run `terraform show -json` against an initialized working directory."""
     command = [terraform_binary, f"-chdir={terraform_dir}", "show", "-json"]
     try:
-        completed = subprocess.run(command, capture_output=True, text=True, check=False)
+        completed = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", check=False)
+    except UnicodeDecodeError as error:
+        raise TerraformStateLoadError("Terraform output was not valid UTF-8.") from error
     except OSError as error:
         raise TerraformStateLoadError(f"Unable to start Terraform: {error}") from error
     if completed.returncode != 0:

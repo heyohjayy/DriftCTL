@@ -5,7 +5,9 @@ from __future__ import annotations
 from typing import Any
 
 import boto3
-from botocore.exceptions import BotoCoreError, ClientError
+from botocore.exceptions import BotoCoreError, ClientError, ProfileNotFound
+
+from driftctl.adapters.load_balancing import is_application_target
 
 
 class AwsCollectionError(RuntimeError): pass
@@ -96,10 +98,17 @@ class AwsInventoryCollector:
 
     def _buckets(self, scope: dict[str, str]) -> list[dict[str, Any]]:
         values = []
-        for bucket in self.s3_client.list_buckets().get("Buckets", []):
-            name, item = bucket["Name"], dict(bucket)
-            item["PublicAccessBlockConfiguration"] = self._pab(name); item["BucketEncryption"] = self._encryption(name); item["Tags"] = self._bucket_tags(name)
-            if _matches(item["Tags"], scope): values.append(item)
+        pages = self.s3_client.get_paginator("list_buckets").paginate(
+            PaginationConfig={"PageSize": 1000}
+        )
+        for page in pages:
+            for bucket in page.get("Buckets", []):
+                name, item = bucket["Name"], dict(bucket)
+                item["PublicAccessBlockConfiguration"] = self._pab(name)
+                item["BucketEncryption"] = self._encryption(name)
+                item["Tags"] = self._bucket_tags(name)
+                if _matches(item["Tags"], scope):
+                    values.append(item)
         return values
 
     def _pab(self, bucket: str) -> dict[str, Any]:
@@ -161,7 +170,11 @@ class AwsInventoryCollector:
     def _load_balancing(self, scope: dict[str, str]) -> dict[str, Any]:
         load_balancers = self._elb_tagged("describe_load_balancers", "LoadBalancers", scope)
         all_target_groups = self._elb_tagged("describe_target_groups", "TargetGroups", {})
-        target_groups = [item for item in all_target_groups if _matches(item.get("Tags", []), scope)]
+        target_groups = [
+            item for item in all_target_groups
+            if is_application_target(item.get("Protocol"), item.get("LoadBalancerArns"))
+            and _matches(item.get("Tags", []), scope)
+        ]
         listeners: dict[str, list[dict[str, Any]]] = {}
         rules: dict[str, list[dict[str, Any]]] = {}
         for load_balancer in load_balancers:
@@ -178,6 +191,8 @@ class AwsInventoryCollector:
 
     def _elb_tagged(self, operation: str, result_key: str, scope: dict[str, str]) -> list[dict[str, Any]]:
         values = [item for page in self.elbv2_client.get_paginator(operation).paginate() for item in page.get(result_key, [])]
+        if result_key == "LoadBalancers":
+            values = [item for item in values if item.get("Type", "application") == "application"]
         arn_key = "LoadBalancerArn" if result_key == "LoadBalancers" else "TargetGroupArn"
         tags_by_arn: dict[str, list[dict[str, str]]] = {}
         for start in range(0, len(values), 20):
@@ -199,14 +214,15 @@ class AwsInventoryCollector:
         cluster_arns = [
             arn
             for page in self.ecs_client.get_paginator("list_clusters").paginate()
-            for arn in page.get("clusterArns", [])
+            for arn in _ecs_arns(page, "clusterArns")
         ]
         all_clusters: list[dict[str, Any]] = []
         for start in range(0, len(cluster_arns), 100):
             response = self.ecs_client.describe_clusters(
                 clusters=cluster_arns[start:start + 100], include=["TAGS", "SETTINGS"]
             )
-            all_clusters.extend(response.get("clusters", []))
+            _require_ecs_batch(response, "clusters", "clusterArn", cluster_arns[start:start + 100])
+            all_clusters.extend(response["clusters"])
         cluster_by_arn = {cluster["clusterArn"]: cluster for cluster in all_clusters}
         clusters = [cluster for cluster in all_clusters if _matches(_ecs_tags(cluster), scope)]
 
@@ -216,7 +232,7 @@ class AwsInventoryCollector:
             service_arns = [
                 arn
                 for page in self.ecs_client.get_paginator("list_services").paginate(cluster=cluster_arn)
-                for arn in page.get("serviceArns", [])
+                for arn in _ecs_arns(page, "serviceArns")
             ]
             for start in range(0, len(service_arns), 10):
                 response = self.ecs_client.describe_services(
@@ -224,7 +240,8 @@ class AwsInventoryCollector:
                     services=service_arns[start:start + 10],
                     include=["TAGS"],
                 )
-                for service in response.get("services", []):
+                _require_ecs_batch(response, "services", "serviceArn", service_arns[start:start + 10])
+                for service in response["services"]:
                     own_tags = _ecs_tags(service)
                     effective_tags = own_tags or _ecs_tags(cluster_by_arn.get(cluster_arn, {}))
                     if not _matches(effective_tags, scope):
@@ -239,7 +256,7 @@ class AwsInventoryCollector:
         active_definition_arns = [
             arn
             for page in self.ecs_client.get_paginator("list_task_definitions").paginate(status="ACTIVE")
-            for arn in page.get("taskDefinitionArns", [])
+            for arn in _ecs_arns(page, "taskDefinitionArns")
         ]
         definition_arns = _task_definition_arns_for_comparison(
             active_definition_arns,
@@ -248,7 +265,10 @@ class AwsInventoryCollector:
         task_definitions: list[dict[str, Any]] = []
         for arn in definition_arns:
             response = self.ecs_client.describe_task_definition(taskDefinition=arn, include=["TAGS"])
-            definition = dict(response["taskDefinition"])
+            task = response.get("taskDefinition")
+            if not isinstance(task, dict) or task.get("taskDefinitionArn") != arn:
+                raise AwsCollectionError("AWS ECS returned an incomplete task definition. Retry the scan.")
+            definition = dict(task)
             own_tags = _ecs_tags(response)
             family = _task_definition_family(arn)
             effective_tags = own_tags or inherited_task_tags.get(arn, []) or inherited_task_tags.get(family, [])
@@ -278,7 +298,7 @@ class AwsInventoryCollector:
         parameters: dict[str, Any] = {"include": ["TAGS"]}
         while True:
             response = self.ecs_client.describe_capacity_providers(**parameters)
-            for provider in response.get("capacityProviders", []):
+            for provider in _ecs_items(response, "capacityProviders"):
                 if not provider.get("autoScalingGroupProvider"):
                     continue
                 own_tags = _ecs_tags(provider)
@@ -368,10 +388,10 @@ class AwsInventoryCollector:
         clusters = [
             cluster
             for cluster in all_clusters
-            if _matches(cluster.get("tags", {}), scope)
+            if _matches(cluster.get("tags") or {}, scope)
         ]
         cluster_tags = {
-            cluster["name"]: cluster.get("tags", {})
+            cluster["name"]: cluster.get("tags") or {}
             for cluster in all_clusters
         }
 
@@ -394,26 +414,54 @@ class AwsInventoryCollector:
                 own_tags = item.get("tags", {})
                 effective_tags = own_tags or cluster_tags.get(cluster_name, {})
                 if _matches(effective_tags, scope):
-                    item["tags"] = effective_tags
                     node_groups.append(item)
         return {"EKSClusters": clusters, "EKSNodegroups": node_groups}
 
 
+def _ecs_arns(page: dict, field: str) -> list[str]:
+    arns = page.get(field)
+    if not isinstance(arns, list) or any(not isinstance(arn, str) or not arn for arn in arns):
+        raise AwsCollectionError(f"AWS ECS returned an incomplete list of {field}. Retry the scan.")
+    return arns
+
+
+def _ecs_items(response: dict, field: str) -> list[dict]:
+    items = response.get(field)
+    if response.get("failures") or not isinstance(items, list) or any(not isinstance(x, dict) for x in items):
+        raise AwsCollectionError(f"AWS ECS returned incomplete results for {field}. Retry the scan.")
+    return items
+
+
+def _require_ecs_batch(response: dict, field: str, arn_key: str, requested: list[str]) -> None:
+    """An HTTP success can still omit requested resources or contain individual failures."""
+    returned = [item.get(arn_key) for item in _ecs_items(response, field)]
+    if (any(not isinstance(arn, str) for arn in returned)
+            or len(returned) != len(requested) or set(returned) != set(requested)):
+        raise AwsCollectionError(f"AWS ECS returned incomplete results for {field}. Retry the scan.")
+
+
 def collect_live_inventory(profile: str | None, region: str, role_arn: str | None, tag_scope: dict[str, str] | None = None) -> dict[str, Any]:
-    session = _session(profile, region, role_arn)
-    return AwsInventoryCollector(
-        session.client("ec2", region_name=region),
-        session.client("s3", region_name=region),
-        session.client("iam"),
-        session.client("route53"),
-        session.client("elbv2", region_name=region),
-        session.client("rds", region_name=region),
-        session.client("ecs", region_name=region),
-        session.client("logs", region_name=region),
-        session.client("lambda", region_name=region),
-        session.client("events", region_name=region),
-        session.client("eks", region_name=region),
-    ).collect(tag_scope)
+    try:
+        session = _session(profile, region, role_arn)
+        collector = AwsInventoryCollector(
+            session.client("ec2", region_name=region),
+            session.client("s3", region_name=region),
+            session.client("iam"),
+            session.client("route53"),
+            session.client("elbv2", region_name=region),
+            session.client("rds", region_name=region),
+            session.client("ecs", region_name=region),
+            session.client("logs", region_name=region),
+            session.client("lambda", region_name=region),
+            session.client("events", region_name=region),
+            session.client("eks", region_name=region),
+        )
+    except ProfileNotFound as error:
+        name = f" {profile!r}" if profile else ""
+        raise AwsCollectionError(f"AWS profile{name} was not found. Check your AWS configuration.") from error
+    except (BotoCoreError, ClientError) as error:
+        raise AwsCollectionError("Unable to start AWS collection. Check your profile, region and credentials.") from error
+    return collector.collect(tag_scope)
 
 
 def _ec2_filters(scope: dict[str, str]) -> dict[str, list[dict[str, list[str]]]]: return {"Filters": [{"Name": f"tag:{key}", "Values": [value]} for key, value in sorted(scope.items())]} if scope else {}
@@ -447,5 +495,5 @@ def _session(profile: str | None, region: str, role_arn: str | None) -> boto3.Se
     base = boto3.Session(profile_name=profile, region_name=region)
     if not role_arn: return base
     try: credentials = base.client("sts", region_name=region).assume_role(RoleArn=role_arn, RoleSessionName="driftctl-read-only")["Credentials"]
-    except (BotoCoreError, ClientError) as error: raise AwsCollectionError(f"Unable to assume read-only role: {error}") from error
+    except (BotoCoreError, ClientError) as error: raise AwsCollectionError("Unable to assume the read-only role. Check your credentials and role permissions.") from error
     return boto3.Session(aws_access_key_id=credentials["AccessKeyId"], aws_secret_access_key=credentials["SecretAccessKey"], aws_session_token=credentials["SessionToken"], region_name=region)

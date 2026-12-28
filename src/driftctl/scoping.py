@@ -27,11 +27,12 @@ def filter_snapshots_by_tag_scope(
     """Return snapshots matching every scope tag, or all snapshots when unscoped."""
     if not tag_scope:
         return list(snapshots)
-    return [
-        snapshot
-        for snapshot in snapshots
-        if all(snapshot.attributes.get("tags", {}).get(key) == value for key, value in tag_scope.items())
-    ]
+    selected = []
+    for snapshot in snapshots:
+        tags = snapshot.scope_tags or snapshot.attributes.get("tags") or {}
+        if all(tags.get(key) == value for key, value in tag_scope.items()):
+            selected.append(snapshot)
+    return selected
 
 
 def format_tag_scope(tag_scope: dict[str, str]) -> str:

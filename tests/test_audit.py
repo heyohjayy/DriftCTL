@@ -55,3 +55,48 @@ def test_legacy_history_change_is_detected_after_anchoring(tmp_path: Path) -> No
 
     with pytest.raises(AuditIntegrityError, match="Legacy audit history was changed"):
         verify_audit_log(path)
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+def test_append_supplies_missing_line_break(tmp_path, legacy):
+    path = tmp_path / "events.jsonl"
+    if legacy:
+        path.write_bytes(b'{"event_type":"scan","scan_id":"first"}')
+    else:
+        write_audit_log(path, _result("first"))
+        path.write_bytes(path.read_bytes().rstrip(b"\n"))
+    original = path.read_bytes()
+    write_audit_log(path, _result("second"))
+    verify_audit_log(path)
+    assert path.read_bytes().startswith(original + b"\n")
+    assert json.loads(path.read_bytes().splitlines()[-1])["scan_id"] == "second"
+
+
+def test_concurrent_writers_preserve_all_scans(tmp_path, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+    from time import sleep
+
+    from driftctl import audit
+
+    path = tmp_path / "events.jsonl"
+    write_audit_log(path, _result("first"))
+    start = Barrier(3, timeout=10)
+    write_event = audit._write_chained_event
+
+    def slow_write(*args):
+        # Give other writers a chance to read the same previous event.
+        sleep(0.05)
+        return write_event(*args)
+
+    def append(scan_id):
+        start.wait()
+        return write_audit_log(path, _result(scan_id))
+
+    monkeypatch.setattr(audit, "_write_chained_event", slow_write)
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        assert list(pool.map(append, ("a", "b", "c"))) == [1, 1, 1]
+    verify_audit_log(path)
+    assert sorted(json.loads(line)["scan_id"] for line in path.read_bytes().splitlines()) == [
+        "a", "b", "c", "first",
+    ]

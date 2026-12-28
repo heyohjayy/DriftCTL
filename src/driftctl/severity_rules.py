@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Protocol
 
+from driftctl.iam import admin_grants, wildcard_trust_grants
 from driftctl.models import DriftType, Finding, RemediationRecommendation, ResourceCategory, Severity
 
 
@@ -32,8 +33,7 @@ def classify_finding(finding: Finding, rules: list[SeverityRule]) -> Finding:
 
 class DangerousSecurityGroupIngressRule:
     def evaluate(self, finding: Finding) -> SeverityDecision | None:
-        snapshot = finding.live or finding.expected
-        if snapshot and snapshot.category is ResourceCategory.NETWORKING and has_dangerous_ingress(snapshot.attributes.get("ingress", [])):
+        if has_new_dangerous_ingress(finding):
             return SeverityDecision(
                 Severity.CRITICAL,
                 "DangerousSecurityGroupIngressRule: SSH, RDP, or all ports are exposed to 0.0.0.0/0.",
@@ -71,7 +71,7 @@ class UnexpectedPublicRouteRule:
             return None
         if finding.drift_type is DriftType.MODIFIED and "routes" not in finding.changes:
             return None
-        snapshot = finding.live or finding.expected
+        snapshot = finding.live
         if snapshot and any(route.get("target_type") == "internet_gateway" and (route.get("destination_ipv4") == "0.0.0.0/0" or route.get("destination_ipv6") == "::/0") for route in snapshot.attributes.get("routes", [])):
             return SeverityDecision(Severity.SEVERE, "UnexpectedPublicRouteRule: a route table exposes a default IPv4 route through an internet gateway.", RemediationRecommendation("Confirm the public route is intentional before retaining it.", ("Review attached subnet associations.", "Restrict or remove the route in Terraform after approval.")))
         return None
@@ -83,33 +83,49 @@ class PermissiveNetworkAclRule:
             return None
         if finding.drift_type is DriftType.MODIFIED and "entries" not in finding.changes:
             return None
-        snapshot = finding.live or finding.expected
+        snapshot = finding.live
         if snapshot and any(not entry.get("egress") and entry.get("action") == "allow" and (entry.get("cidr_block") == "0.0.0.0/0" or entry.get("ipv6_cidr_block") == "::/0") and entry.get("protocol") == "-1" for entry in snapshot.attributes.get("entries", [])):
             return SeverityDecision(Severity.SEVERE, "PermissiveNetworkAclRule: inbound network ACL permits all traffic from 0.0.0.0/0.", RemediationRecommendation("Restrict the ACL entry to approved sources and protocols.", ("Confirm the entry is not a temporary exception.", "Reconcile the ACL through a reviewed Terraform change.")))
         return None
 
 
-class IamAdministratorAccessRule:
+class IamRolePolicyRule:
     def evaluate(self, finding: Finding) -> SeverityDecision | None:
-        if finding.category is not ResourceCategory.IAM or finding.identity.resource_type != "iam_role":
+        if finding.identity.resource_type != "iam_role" or not finding.live:
             return None
-        if finding.drift_type is DriftType.MODIFIED and not {"managed_policy_arns", "inline_policies"}.intersection(finding.changes):
-            return None
-        snapshot = finding.live or finding.expected
-        if snapshot and (_has_administrator_access(snapshot.attributes.get("managed_policy_arns", [])) or _has_broad_inline_policy(snapshot.attributes.get("inline_policies", []))):
-            return SeverityDecision(Severity.CRITICAL, "IamAdministratorAccessRule: role has AdministratorAccess or an equivalent broad inline policy.", RemediationRecommendation("Remove broad administrative access unless it is explicitly approved.", ("Validate the role's business purpose and owner.", "Replace broad permissions with least-privilege Terraform policy statements.")))
-        return None
+        attrs = finding.live.attributes
+        fields = finding.changes if finding.drift_type is DriftType.MODIFIED else attrs
+        managed = "managed_policy_arns" in fields and _has_administrator_access(attrs.get("managed_policy_arns", []))
+        grants = list(admin_grants(attrs.get("inline_policies", []))) if "inline_policies" in fields else []
+        trust = list(wildcard_trust_grants(attrs.get("trust_policy", {}))) if "trust_policy" in fields else []
 
-
-class RiskyTrustPolicyRule:
-    def evaluate(self, finding: Finding) -> SeverityDecision | None:
-        if finding.category is not ResourceCategory.IAM or finding.identity.resource_type != "iam_role":
-            return None
-        if finding.drift_type is DriftType.MODIFIED and "trust_policy" not in finding.changes:
-            return None
-        snapshot = finding.live or finding.expected
-        if snapshot and _has_unrestricted_trust(snapshot.attributes.get("trust_policy", {})):
-            return SeverityDecision(Severity.SEVERE, "RiskyTrustPolicyRule: role trust policy permits unrestricted principal assumption.", RemediationRecommendation("Constrain the trust policy principal and conditions.", ("Identify intended assuming principals.", "Update the Terraform trust policy and review the resulting plan.")))
+        if managed or any("Condition" not in grant for grant in grants):
+            return SeverityDecision(
+                Severity.CRITICAL,
+                "IamRolePolicyRule: the role has AdministratorAccess or allows all actions on all resources.",
+                RemediationRecommendation(
+                    "Review administrative access with the role owner.",
+                    ("Limit the Terraform policy to the actions and resources the role needs.",),
+                ),
+            )
+        if any("Condition" not in grant for grant in trust):
+            return SeverityDecision(
+                Severity.SEVERE,
+                "IamRolePolicyRule: the role allows a wildcard principal to assume it without a condition.",
+                RemediationRecommendation(
+                    "Review which principals can assume this role.",
+                    ("Restrict the trust policy to approved principals and conditions in Terraform.",),
+                ),
+            )
+        if grants or trust:
+            return SeverityDecision(
+                Severity.MODERATE,
+                "IamRolePolicyRule: review the conditions on the wildcard permission.",
+                RemediationRecommendation(
+                    "Review the policy conditions with the role owner.",
+                    ("DriftCTL cannot evaluate these conditions. Check which requests they allow.",),
+                ),
+            )
         return None
 
 
@@ -279,12 +295,22 @@ class EksControlPlaneSecurityChangeRule:
 class MissingResourceRule:
     def evaluate(self, finding: Finding) -> SeverityDecision | None:
         if finding.drift_type is DriftType.MISSING:
+            expected = finding.expected.attributes if finding.expected else {}
+            actions = [
+                "Make sure that the AWS account, Region and tag filters are correct.",
+                "Review deletion events and dependent services.",
+            ]
+            if finding.identity.resource_type == "security_group" and has_dangerous_ingress(expected.get("ingress", [])):
+                actions.append("Review the public access in Terraform before restoring this group.")
+            if finding.identity.resource_type == "iam_role" and _has_administrator_access(expected.get("managed_policy_arns", [])):
+                actions.append("Review the AdministratorAccess policy in Terraform before restoring this role.")
+            actions.append("Review the Terraform plan before you approve any changes.")
             return SeverityDecision(
                 Severity.SEVERE,
                 "MissingResourceRule: a Terraform-managed resource is absent from the live inventory.",
                 RemediationRecommendation(
                     "Investigate deletion before recreating the expected resource.",
-                    ("Confirm the resource is absent in the authoritative AWS account and region.", "Review deletion events and dependent services.", "Use a reviewed Terraform plan to restore it if appropriate."),
+                    tuple(actions),
                 ),
             )
         return None
@@ -339,6 +365,18 @@ class DefaultUnmanagedRule:
         if finding.drift_type is DriftType.UNMANAGED:
             return SeverityDecision(Severity.MODERATE, "DefaultUnmanagedRule: resource exists outside the expected Terraform inventory.", _generic_remediation())
         return None
+
+
+def has_new_dangerous_ingress(finding: Finding) -> bool:
+    if not finding.live or finding.category is not ResourceCategory.NETWORKING:
+        return False
+    if finding.drift_type is DriftType.UNMANAGED:
+        return has_dangerous_ingress(finding.live.attributes.get("ingress", []))
+    if finding.drift_type is not DriftType.MODIFIED or "ingress" not in finding.changes:
+        return False
+    previous = finding.changes["ingress"].get("expected") or []
+    additions = [rule for rule in finding.live.attributes.get("ingress", []) if rule not in previous]
+    return has_dangerous_ingress(additions)
 
 
 def has_dangerous_ingress(rules: list[dict[str, object]]) -> bool:
@@ -411,27 +449,28 @@ def _generic_remediation() -> RemediationRecommendation:
 
 
 def default_rules() -> list[SeverityRule]:
-    return [DangerousSecurityGroupIngressRule(), UnexpectedPublicRouteRule(), PermissiveNetworkAclRule(), IamAdministratorAccessRule(), RiskyTrustPolicyRule(), S3ProtectionRegressionRule(), RdsPublicAccessRule(), RdsProtectionRegressionRule(), EcsPublicIpRule(), LogRetentionChangeRule(), LambdaExecutionRoleChangeRule(), EventBridgeScheduleChangeRule(), EksPublicEndpointRule(), EksControlPlaneSecurityChangeRule(), DnsRecordChangeRule(), MissingResourceRule(), UnmanagedRiskRule(), TagOnlyRule(), DefaultModifiedRule(), DefaultUnmanagedRule()]
+    return [
+        MissingResourceRule(),
+        DangerousSecurityGroupIngressRule(),
+        UnexpectedPublicRouteRule(),
+        PermissiveNetworkAclRule(),
+        IamRolePolicyRule(),
+        S3ProtectionRegressionRule(),
+        RdsPublicAccessRule(),
+        RdsProtectionRegressionRule(),
+        EcsPublicIpRule(),
+        LogRetentionChangeRule(),
+        LambdaExecutionRoleChangeRule(),
+        EventBridgeScheduleChangeRule(),
+        EksPublicEndpointRule(),
+        EksControlPlaneSecurityChangeRule(),
+        DnsRecordChangeRule(),
+        UnmanagedRiskRule(),
+        TagOnlyRule(),
+        DefaultModifiedRule(),
+        DefaultUnmanagedRule(),
+    ]
 
 
 def _has_administrator_access(policy_arns: list[str]) -> bool:
-    return any(arn.endswith(":policy/AdministratorAccess") for arn in policy_arns)
-
-
-def _has_broad_inline_policy(policies: list[dict]) -> bool:
-    for policy in policies:
-        document = policy.get("document", {})
-        for statement in document.get("Statement", []) if isinstance(document, dict) else []:
-            actions = statement.get("Action", []); resources = statement.get("Resource", [])
-            if statement.get("Effect") == "Allow" and (actions == "*" or "*" in actions) and (resources == "*" or "*" in resources): return True
-    return False
-
-
-def _has_unrestricted_trust(policy: object) -> bool:
-    if not isinstance(policy, dict): return False
-    for statement in policy.get("Statement", []):
-        actions = statement.get("Action", [])
-        principal = statement.get("Principal")
-        wildcard_principal = principal == "*" or isinstance(principal, dict) and any(value == "*" or isinstance(value, list) and "*" in value for value in principal.values())
-        if statement.get("Effect") == "Allow" and (actions == "sts:AssumeRole" or "sts:AssumeRole" in actions) and wildcard_principal: return True
-    return False
+    return any(arn.endswith(":iam::aws:policy/AdministratorAccess") for arn in policy_arns)

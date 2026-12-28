@@ -20,7 +20,7 @@ def test_loads_terraform_show_json_without_state_mutation(monkeypatch: pytest.Mo
 
     assert payload == {"values": {"root_module": {}}}
     assert recorded["command"] == ["terraform", f"-chdir={Path('infra/terraform')}", "show", "-json"]
-    assert recorded["kwargs"] == {"capture_output": True, "text": True, "check": False}
+    assert recorded["kwargs"] == {"capture_output": True, "text": True, "encoding": "utf-8", "check": False}
 
 
 def test_loader_raises_clear_error_on_terraform_failure(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -30,3 +30,17 @@ def test_loader_raises_clear_error_on_terraform_failure(monkeypatch: pytest.Monk
     )
     with pytest.raises(TerraformStateLoadError, match="No state file was found"):
         load_terraform_state(Path("infra/terraform"))
+
+
+def test_terraform_output_is_utf8_even_with_a_different_system_encoding(monkeypatch, tmp_path):
+    import sys
+
+    run = subprocess.run
+
+    def produce_json(command, **kwargs):
+        assert kwargs.get("encoding") == "utf-8"
+        source = r"""import sys; sys.stdout.buffer.write(b'{"name":"caf\xc3\xa9"}')"""
+        return run([sys.executable, "-c", source], **kwargs)
+
+    monkeypatch.setattr("driftctl.loaders.terraform_cli.subprocess.run", produce_json)
+    assert load_terraform_state(tmp_path)["name"] == "caf\u00e9"

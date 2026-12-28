@@ -34,10 +34,22 @@ class ResourceIdentity:
     provider: str
     resource_type: str
     name: str
+    resource_id: str | None = None
 
     @property
     def key(self) -> str:
+        """Human-readable name key. It is not necessarily unique."""
         return f"{self.provider}:{self.resource_type}:{self.name}"
+
+    @property
+    def label(self) -> str:
+        if self.resource_id and self.resource_id != self.name:
+            return f"{self.name} ({self.resource_id})"
+        return self.name
+
+    @property
+    def reference(self) -> str:
+        return f"{self.provider}:{self.resource_type}:{self.label}"
 
 
 @dataclass(frozen=True)
@@ -47,6 +59,7 @@ class ResourceSnapshot:
     attributes: dict[str, Any]
     source_address: str | None = None
     provider_managed: bool = False
+    scope_tags: dict[str, str] | None = None
 
 
 @dataclass(frozen=True)
@@ -60,6 +73,7 @@ class CollectionDiagnostic:
     source: str
     message: str
     resource_address: str | None = None
+    incomplete: bool = False
 
 
 @dataclass

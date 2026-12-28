@@ -62,3 +62,16 @@ def test_rds_collection_filters_instances_after_reading_tags() -> None:
         databases = AwsInventoryCollector(None, None, rds_client=rds)._db_instances({"Project": "Test"})
 
     assert [database["DBInstanceIdentifier"] for database in databases] == ["in"]
+
+
+def test_network_load_balancer_does_not_trigger_child_collection():
+    client = _session().client("elbv2")
+    with Stubber(client) as stub:
+        stub.add_response("describe_load_balancers", {"LoadBalancers": [
+            {"LoadBalancerArn": "arn:net", "Type": "network"},
+        ]})
+        stub.add_response("describe_target_groups", {"TargetGroups": []})
+        inventory = AwsInventoryCollector(None, None, elbv2_client=client)._load_balancing({})
+        stub.assert_no_pending_responses()
+    assert inventory["LoadBalancers"] == []
+    assert inventory["Listeners"] == inventory["ListenerRules"] == {}

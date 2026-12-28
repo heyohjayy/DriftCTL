@@ -73,3 +73,44 @@ def test_explicit_offline_fixture_mode_ignores_discovered_config(tmp_path: Path)
     resolved = _resolve_options(expected, live, None, None, None, [], Path("report.md"), Path("audit.jsonl"), config)
 
     assert resolved == (expected, live, None, None, None, [], Path("report.md"), Path("audit.jsonl"))
+
+
+def test_offline_scan_skips_discovery_but_checks_explicit_config(tmp_path, monkeypatch):
+    from typer.testing import CliRunner
+
+    from driftctl.cli import app
+
+    monkeypatch.chdir(tmp_path)
+    config = _write_config(tmp_path, "[scan\n")
+    Path("state.json").write_text('{"values":{"root_module":{}}}', encoding="utf-8")
+    Path("live.json").write_text("{}", encoding="utf-8")
+    args = ["scan", "--expected", "state.json", "--live", "live.json",
+            "--report", "report.md", "--audit", "events.jsonl"]
+    result = CliRunner().invoke(app, args)
+    assert result.exit_code == 0, result.output
+    assert "No drift detected" in Path("report.md").read_text(encoding="utf-8")
+    invalid = CliRunner().invoke(app, args + ["--config", str(config)])
+    assert invalid.exit_code == 1
+    assert "Malformed TOML" in invalid.output
+
+
+def test_unknown_profile_stops_cli_with_short_error(tmp_path, monkeypatch):
+    from botocore.exceptions import ProfileNotFound
+    from typer.testing import CliRunner
+
+    from driftctl.cli import app
+
+    def missing(**kwargs):
+        raise ProfileNotFound(profile="private-detail")
+
+    monkeypatch.setattr("driftctl.collectors.aws.boto3.Session", missing)
+    monkeypatch.chdir(tmp_path)
+    Path("state.json").write_text('{"values":{"root_module":{}}}', encoding="utf-8")
+    result = CliRunner().invoke(app, [
+        "scan", "--expected", "state.json", "--profile", "missing", "--region", "eu-west-1",
+        "--report", "report.md", "--audit", "events.jsonl",
+    ])
+    assert result.exit_code == 1
+    assert "AWS profile" in result.output and "missing" in result.output
+    assert "private-detail" not in result.output
+    assert not Path("report.md").exists()

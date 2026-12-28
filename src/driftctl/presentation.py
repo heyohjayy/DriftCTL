@@ -8,7 +8,7 @@ from typing import Protocol
 
 from driftctl.models import DriftType, Finding
 from driftctl.severity_rules import (
-    has_dangerous_ingress,
+    has_new_dangerous_ingress,
     has_new_ecs_public_ip_risk,
     has_new_eks_public_endpoint_risk,
 )
@@ -54,8 +54,7 @@ class RemediationRule(Protocol):
 
 class PublicIngressImpactRule:
     def evaluate(self, finding: Finding) -> ImpactAssessment | None:
-        snapshot = finding.live or finding.expected
-        if snapshot and has_dangerous_ingress(snapshot.attributes.get("ingress", [])):
+        if has_new_dangerous_ingress(finding):
             return ImpactAssessment(ImpactLevel.HIGH, ImpactLevel.NONE, ImpactLevel.LOW)
         return None
 
@@ -153,8 +152,7 @@ class UnassessedImpactRule:
 
 class PublicIngressExplanationRule:
     def evaluate(self, finding: Finding) -> FindingExplanation | None:
-        snapshot = finding.live or finding.expected
-        if snapshot and has_dangerous_ingress(snapshot.attributes.get("ingress", [])):
+        if has_new_dangerous_ingress(finding):
             return FindingExplanation(
                 "A security-group ingress rule permits public SSH, RDP, or all-port access.",
                 "This can expose administrative access to the internet and should be reviewed urgently.",
@@ -207,7 +205,7 @@ class LambdaExecutionRoleExplanationRule:
 
 class EventBridgeScheduleExplanationRule:
     def evaluate(self, finding: Finding) -> FindingExplanation | None:
-        if finding.identity.resource_type == "eventbridge_scheduled_rule":
+        if finding.identity.resource_type == "eventbridge_scheduled_rule" and finding.drift_type is DriftType.MODIFIED:
             return FindingExplanation(
                 "The EventBridge schedule, enabled state, or target configuration differs from Terraform.",
                 "The workload may run at an unexpected time, stop running, or invoke a different target.",
@@ -247,6 +245,10 @@ class GenericExplanationRule:
 
 class SafeReconciliationRule:
     def evaluate(self, finding: Finding) -> RemediationPlan:
+        if finding.remediation and (
+            finding.drift_type is DriftType.MISSING or finding.identity.resource_type == "iam_role"
+        ):
+            return RemediationPlan(finding.remediation.summary, finding.remediation.actions)
         resource = readable_resource_type(finding.identity.resource_type)
         return RemediationPlan(
             f"Reconcile the {resource} through the approved infrastructure change process.",

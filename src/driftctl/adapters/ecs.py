@@ -18,10 +18,12 @@ def container_definitions(value: Any) -> list[dict[str, Any]]:
     if isinstance(value, str):
         try:
             value = json.loads(value)
-        except json.JSONDecodeError:
-            return []
-    if not isinstance(value, list):
+        except json.JSONDecodeError as error:
+            raise ValueError("Invalid ECS container definitions. Supply a JSON array.") from error
+    if value is None:
         return []
+    if not isinstance(value, list) or any(not isinstance(item, dict) for item in value):
+        raise ValueError("Invalid ECS container definitions. Supply a list of objects.")
     return sorted((_container(item) for item in value), key=lambda item: item["name"] or "")
 
 
@@ -65,13 +67,10 @@ def placement_constraints(values: Any) -> list[dict[str, Any]]:
 
 
 def placement_strategy(values: Any) -> list[dict[str, Any]]:
-    return sorted(
-        (
-            {"type": item.get("type"), "field": _placement_field(item.get("field"))}
-            for item in values or []
-        ),
-        key=repr,
-    )
+    return [
+        {"type": item.get("type"), "field": _placement_field(item.get("field"))}
+        for item in values or []
+    ]
 
 
 def launch_type(value: Any) -> str | None:

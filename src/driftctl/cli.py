@@ -18,6 +18,7 @@ from driftctl.loaders.terraform_cli import TerraformStateLoadError, load_terrafo
 from driftctl.models import CollectionDiagnostic, Finding, ScanResult, Severity
 from driftctl.reporting import render_markdown, render_terminal
 from driftctl.scan_config import ScanConfig, ScanConfigError, load_scan_config
+from driftctl.scan_files import pending_report, validate_output_paths
 from driftctl.scoping import filter_snapshots_by_tag_scope, format_tag_scope, parse_tag_scope
 from driftctl.severity_rules import classify_finding, default_rules
 
@@ -80,16 +81,18 @@ def scan(
 ) -> None:
     """Compare inventories and write findings without modifying infrastructure."""
     try:
-        configured = load_scan_config(config)
+        offline = expected is not None and live is not None
+        configured = None if offline and config is None else load_scan_config(config)
         expected, live, terraform_dir, profile, region, tag, report, audit = _resolve_options(
             expected, live, terraform_dir, profile, region, tag, report, audit, configured
         )
         tag_scope = parse_tag_scope(tag)
         _validate_sources(expected, live, terraform_dir, profile, region, role_arn)
-        _validate_paths(expected, live, terraform_dir, report, audit)
+        _validate_paths(expected, live, terraform_dir, report, audit, config)
         expected_payload = _load_json(expected) if expected else load_terraform_state(terraform_dir)
-        live_payload = _load_json(live) if live else collect_live_inventory(profile, region, role_arn, tag_scope)
         expected_adaptation = adapt_terraform_state_with_diagnostics(expected_payload)
+        expected_adaptation.require_complete()
+        live_payload = _load_json(live) if live else collect_live_inventory(profile, region, role_arn, tag_scope)
         expected_snapshots = filter_snapshots_by_tag_scope(expected_adaptation.snapshots, tag_scope)
         live_snapshots = filter_snapshots_by_tag_scope(adapt_boto3_inventory(live_payload), tag_scope)
         findings = detect_drift(expected_snapshots, live_snapshots)
@@ -105,9 +108,8 @@ def scan(
             expected_adaptation.diagnostics + _live_collection_diagnostics(live_payload) + _scope_diagnostics(tag_scope),
             format_tag_scope(tag_scope) if tag_scope else "None",
         )
-        report.parent.mkdir(parents=True, exist_ok=True)
-        report.write_text(render_markdown(result), encoding="utf-8")
-        event_count = write_audit_log(audit, result)
+        with pending_report(report, render_markdown(result)):
+            event_count = write_audit_log(audit, result)
     except (AuditIntegrityError, AwsCollectionError, OSError, ScanConfigError, TerraformStateLoadError, ValueError, KeyError, json.JSONDecodeError) as error:
         typer.echo(f"Scan failed: {error}", err=True)
         raise typer.Exit(code=1) from error
@@ -205,6 +207,7 @@ def _validate_paths(
     terraform_dir: Path | None,
     report: Path | None,
     audit: Path | None,
+    config: Path | None = None,
 ) -> None:
     if report is None or audit is None:
         raise ValueError("Provide --report and --audit, or configure both in [scan].")
@@ -214,6 +217,7 @@ def _validate_paths(
         raise ValueError(f"Live inventory file does not exist: {live}")
     if terraform_dir is not None and not terraform_dir.is_dir():
         raise ValueError(f"Terraform directory does not exist: {terraform_dir}")
+    validate_output_paths(report, audit, expected, live, terraform_dir, config)
 
 
 def _scope_diagnostics(tag_scope: dict[str, str]) -> tuple[CollectionDiagnostic, ...]:

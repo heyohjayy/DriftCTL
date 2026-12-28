@@ -105,3 +105,30 @@ def test_asg_managed_instances_are_excluded_with_a_collection_diagnostic() -> No
             "ASG-managed instances are outside the direct EC2 comparison surface."
         ),
     }]
+
+
+def test_bucket_paginator_reads_all_pages_and_stops_on_failure(monkeypatch):
+    import pytest
+
+    from driftctl.collectors.aws import AwsCollectionError
+
+    client = boto3.Session(aws_access_key_id="testing", aws_secret_access_key="testing",
+                           region_name="eu-west-1").client("s3")
+    collector = AwsInventoryCollector(None, client)
+    monkeypatch.setattr(collector, "_ec2", lambda *args: [])
+    monkeypatch.setattr(collector, "_instances", lambda *args: [])
+    monkeypatch.setattr(collector, "_pab", lambda name: {})
+    monkeypatch.setattr(collector, "_encryption", lambda name: {})
+    monkeypatch.setattr(collector, "_bucket_tags", lambda name: [])
+    first = {"Buckets": [{"Name": "one"}], "ContinuationToken": "more"}
+    second_request = {"MaxBuckets": 1000, "ContinuationToken": "more"}
+    with Stubber(client) as stub:
+        stub.add_response("list_buckets", first, {"MaxBuckets": 1000})
+        stub.add_response("list_buckets", {"Buckets": [{"Name": "two"}]}, second_request)
+        assert [item["Name"] for item in collector.collect()["Buckets"]] == ["one", "two"]
+        stub.add_response("list_buckets", first, {"MaxBuckets": 1000})
+        stub.add_client_error("list_buckets", service_error_code="AccessDenied",
+                              expected_params=second_request)
+        with pytest.raises(AwsCollectionError, match="AccessDenied"):
+            collector.collect()
+        stub.assert_no_pending_responses()

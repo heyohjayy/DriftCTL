@@ -11,6 +11,7 @@ from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
 
+from driftctl.evidence import evidence_finding
 from driftctl.models import Finding, ResourceCategory, ScanResult, Severity
 from driftctl.presentation import assess_impacts, explain_finding, readable_resource_type, remediation_plan
 
@@ -107,10 +108,10 @@ def _finding_panel(index: int, finding: Finding) -> Panel:
 
 
 def _finding_fields(index: int, finding: Finding, impact: Any, explanation: Any, plan: Any) -> dict[str, str]:
-    expected, live = _changed_values(finding)
+    expected, live = _changed_values(evidence_finding(finding))
     return {
         "Finding ID": f"DRIFT-{index:04d}", "Status": finding.drift_type.value,
-        "Resource name": finding.identity.name, "Resource type": readable_resource_type(finding.identity.resource_type),
+        "Resource name": finding.identity.label, "Resource type": readable_resource_type(finding.identity.resource_type),
         "Category": finding.category.value, "Severity": finding.severity.value if finding.severity else "unclassified",
         "Explanation": f"{explanation.change}\n{explanation.consequence}",
         "Changed attributes": ", ".join(sorted(finding.changes)) or "Not applicable",

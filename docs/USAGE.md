@@ -628,7 +628,7 @@ Terraform can store a rule separately while DriftCTL compares it inside a securi
 | `unmanaged` | Only the AWS inventory contains the key. Another workspace or project can manage the resource. |
 | `modified` | Both inventories contain the same key, but one or more supported attributes differ. |
 
-A VPC's `Name` tag can determine its matching key. A rename can produce both `missing` and `unmanaged`. Security groups use the group name when available. Check [how matching works](ARCHITECTURE.md#provider-neutral-data-model) before treating the findings as separate changes.
+DriftCTL [matches VPCs and security groups by ID](ARCHITECTURE.md#provider-neutral-data-model) when both inventories provide IDs. Changing only the `Name` tag produces one modified resource if both sides stay in scope. A replacement with the same name and a new ID produces both `missing` and `unmanaged`.
 
 ### What a finding tells you
 
@@ -644,6 +644,8 @@ Use the finding ID to locate the change in the report. Review the values and imp
 | **Security, cost, and availability impact** | Each impact can read `NOT ASSESSED` when the available evidence is insufficient. |
 | **Recommended next action** | The proposed response for human review. |
 | **Remediation plan** | Suggested review steps and the approved-change path. |
+
+For Lambda environment variables, ECS container settings and EventBridge targets, look for `added`, `removed` or `changed` beside each affected name. DriftCTL hides the values in all three outputs. Review the original configuration in a private session if you need the values. This protection applies to new scans. It does not change existing reports or logs.
 
 ### Severity levels
 
@@ -693,7 +695,10 @@ The [live AWS lab](GITHUB_ACTIONS.md#step-8-monitor-the-aws-lab-every-six-hours)
 | Terraform cannot read state | Repeat the [state read test](#confirm-terraform-can-read-the-applied-state). Review backend credentials and installed providers separately from AWS inventory access. |
 | `Saved plan is stale` | Generate a new plan. Review it again before applying it. A failed operation can still update state. |
 | A tagged scan shows zero resources | Compare every tag on both sides. Review the account, Region and workspace. Check for a command-line tag overriding the saved list. |
-| Counts differ but there are no findings | Review diagnostics and [matching keys](ARCHITECTURE.md#provider-neutral-data-model). Provider-managed records and duplicate keys can affect counts. |
-| The audit log fails verification | Preserve the file. Stop automation and investigate with the owner. A new report can exist even when the audit append failed. |
+| Counts differ but there are no findings | Review diagnostics and [matching keys](ARCHITECTURE.md#provider-neutral-data-model). AWS can supply records that DriftCTL excludes from unmanaged findings. |
+| The scan reports an ambiguous resource | Find the conflicting entries in the named inventory. Make sure that each resource has its own ID. |
+| The scan rejects the inventory | Export the applied state with `terraform show -json`. Check the AWS inventory keys against [the sample](../examples/live.json). Include the parent bucket for S3 settings. |
+| The output paths overlap | Choose separate files for `--report` and `--audit`. Keep both paths separate from the scan inputs, configuration and Terraform files. |
+| The audit log fails verification | Preserve the file. Stop automation and investigate with the owner. The previous report stays in place. |
 
 For DriftCTL's own non-production test environments, deliberate drift scenarios, screenshots, and cleanup procedures, see [`docs/VALIDATION.md`](VALIDATION.md).

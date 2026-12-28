@@ -90,3 +90,41 @@ def test_supported_non_security_drift_uses_understandable_fallback() -> None:
 
     assert "AWS Subnet differs from Terraform" in explanation.change
     assert "Terraform is the intended state" in " ".join(plan.actions)
+
+
+def test_missing_resources_never_report_live_access():
+    examples = [
+        _snapshot("security_group", ResourceCategory.NETWORKING, {
+            "ingress": [{"protocol": "-1", "cidr_blocks": ["0.0.0.0/0"]}],
+        }),
+        _snapshot("iam_role", ResourceCategory.IAM, {
+            "managed_policy_arns": ["arn:aws:iam::aws:policy/AdministratorAccess"],
+        }),
+        _snapshot("eventbridge_scheduled_rule", ResourceCategory.OTHER, {}),
+    ]
+    for expected in examples:
+        finding = Finding(DriftType.MISSING, expected.identity, expected.category, expected=expected)
+        classify_finding(finding, default_rules())
+        assert finding.severity is Severity.SEVERE
+        assert "MissingResourceRule" in finding.severity_reason
+        assert "absent" in explain_finding(finding).change
+        assert assess_impacts(finding).security is ImpactLevel.NOT_ASSESSED
+        assert "deletion" in remediation_plan(finding).recommended_action
+        report = render_markdown(_result(finding))
+        assert "permits public" not in report
+        if expected.identity.resource_type == "security_group":
+            assert "public access in Terraform before restoring" in report
+        if expected.identity.resource_type == "iam_role":
+            assert "AdministratorAccess policy in Terraform before restoring" in report
+
+
+def test_tag_change_on_open_group_does_not_report_new_access():
+    live = _snapshot("security_group", ResourceCategory.NETWORKING, {
+        "ingress": [{"protocol": "-1", "cidr_blocks": ["0.0.0.0/0"]}],
+    })
+    finding = Finding(DriftType.MODIFIED, live.identity, live.category, live=live,
+                      changes={"tags": {"expected": {}, "live": {"Project": "new"}}})
+    classify_finding(finding, default_rules())
+    assert finding.severity is Severity.MINOR
+    assert "Only resource tags" in explain_finding(finding).change
+    assert assess_impacts(finding).security is ImpactLevel.LOW
